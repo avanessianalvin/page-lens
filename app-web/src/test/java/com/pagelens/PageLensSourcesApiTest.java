@@ -105,4 +105,17 @@ class PageLensSourcesApiTest {
         assertThat(mvc.post().uri("/api/sources/import/business-suite").multipart().file(wrong).with(OWNER).with(csrf()))
                 .hasStatus(400).bodyJson().extractingPath("$.detail").asString().contains("Post ID");
     }
+
+    @Test
+    void readOnlyLoginTypesCannotBeConnectedThroughMeta() {
+        for (String type : new String[] {"WINDSOR", "IMPORT"}) {
+            assertThat(mvc.post().uri("/api/accounts/connect-token").with(OWNER).with(csrf())
+                    .contentType("application/json").content("{\"loginType\":\"" + type + "\",\"accessToken\":\"TEST-TOKEN-123\"}"))
+                    .hasStatus(400).bodyJson().extractingPath("$.detail").asString().contains("Add from Windsor.ai");
+            assertThat(mvc.post().uri("/api/accounts/connect").with(OWNER).with(csrf())
+                    .contentType("application/json").content("{\"loginType\":\"" + type + "\"}"))
+                    .hasStatus(400);
+        }
+        assertThat(jdbc.sql("SELECT count(*) FROM ig_account").query(Long.class).single()).isZero();
+    }
 }

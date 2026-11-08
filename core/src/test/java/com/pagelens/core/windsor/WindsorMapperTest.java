@@ -73,8 +73,30 @@ class WindsorMapperTest {
     }
 
     @Test
-    void rowsWithoutAccountIdAreKeptForSingleAccountWorkspaces() {
-        assertThat(WindsorMapper.belongsTo(row("{}"), "1")).isTrue();
+    void onlyRowsOfTheAccountBelongToIt() {
+        assertThat(WindsorMapper.belongsTo(row("{\"account_id\":\"1\"}"), "1")).isTrue();
         assertThat(WindsorMapper.belongsTo(row("{\"account_id\":\"2\"}"), "1")).isFalse();
+        // No account_id: can't be attributed, so it would otherwise land in every Windsor account.
+        assertThat(WindsorMapper.belongsTo(row("{}"), "1")).isFalse();
+        assertThat(WindsorMapper.belongsTo(row("{\"account_id\":null}"), "1")).isFalse();
+    }
+
+    @Test
+    void extrasKeepFractionsWhileSnapshotMetricsStayWhole() {
+        var m = WindsorMapper.media(row("{\"media_id\":\"m\",\"media_reach\":\"10.6\",\"media_reel_skip_rate\":0.37,"
+                + "\"media_reel_total_watch_time\":\"1,200\",\"media_reposts\":4}"));
+        assertThat(m.metrics().get("reach")).isEqualTo(11L);
+        assertThat(m.extra().get("reels_skip_rate")).isEqualTo(0.37);
+        assertThat(m.extra().get("ig_reels_video_view_total_time")).isEqualTo(1200L);
+        assertThat(m.extra().get("reposts")).isEqualTo(4L);
+        assertThat(WindsorMapper.decimal(row("{\"x\":\"n/a\"}"), "x")).isNull();
+        assertThat(WindsorMapper.decimal(row("{\"x\":\"\"}"), "x")).isNull();
+    }
+
+    @Test
+    void storyTypeIsLeftUnknownBecauseWindsorDoesNotSendIt() {
+        var s = WindsorMapper.story(row("{\"story_id\":\"s\",\"story_views\":3}"));
+        assertThat(s.media().mediaType()).isNull();
+        assertThat(s.media().effectiveProductType()).isEqualTo("STORY");
     }
 }

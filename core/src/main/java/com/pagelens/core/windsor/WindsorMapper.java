@@ -60,16 +60,17 @@ public final class WindsorMapper {
             "country", List.of("audience_country_name", "audience_country_size"),
             "gender", List.of("audience_gender_name", "audience_gender_size"));
 
-    /** A media row: the post plus the snapshot metrics Windsor returned with it. */
-    public record MediaRow(IgMedia media, Map<String, Long> metrics, Map<String, Long> extra) {
+    /** A media row: snapshot metrics are whole numbers; extras keep decimals (a skip rate of 0.37 stays 0.37). */
+    public record MediaRow(IgMedia media, Map<String, Long> metrics, Map<String, Number> extra) {
     }
 
     private WindsorMapper() {
     }
 
+    /** Every request asks for account_id, so a row without one can't be attributed to an account and is dropped. */
     public static boolean belongsTo(JsonNode row, String igUserId) {
         String id = text(row, "account_id");
-        return id == null || id.equals(igUserId);
+        return id != null && id.equals(igUserId);
     }
 
     public static IgProfile profile(JsonNode row) {
@@ -100,22 +101,22 @@ public final class WindsorMapper {
         put(v, "total_interactions", number(row, "media_engagement"));
         put(v, "profile_visits", number(row, "media_profile_visits"));
         put(v, "ig_reels_avg_watch_time", number(row, "media_reel_avg_watch_time"));
-        Map<String, Long> extra = new LinkedHashMap<>();
-        put(extra, "ig_reels_video_view_total_time", number(row, "media_reel_total_watch_time"));
-        put(extra, "reels_skip_rate", number(row, "media_reel_skip_rate"));
+        Map<String, Number> extra = new LinkedHashMap<>();
+        put(extra, "ig_reels_video_view_total_time", decimal(row, "media_reel_total_watch_time"));
+        put(extra, "reels_skip_rate", decimal(row, "media_reel_skip_rate"));
         put(extra, "reposts", number(row, "media_reposts"));
         return new MediaRow(m, v, extra);
     }
 
     public static MediaRow story(JsonNode row) {
-        IgMedia m = new IgMedia(text(row, "story_id"), null, "IMAGE", "STORY", text(row, "story_permalink"),
+        IgMedia m = new IgMedia(text(row, "story_id"), null, null, "STORY", text(row, "story_permalink"),
                 text(row, "story_thumbnail_url"), null, instant(text(row, "story_timestamp")), null, null, null, row);
         Map<String, Long> v = new LinkedHashMap<>();
         put(v, "reach", number(row, "story_reach"));
         put(v, "views", number(row, "story_views"));
         put(v, "shares", number(row, "story_shares"));
         put(v, "total_interactions", number(row, "story_interactions"));
-        Map<String, Long> extra = new LinkedHashMap<>();
+        Map<String, Number> extra = new LinkedHashMap<>();
         put(extra, "replies", number(row, "story_replies"));
         put(extra, "exits", number(row, "story_exits"));
         put(extra, "taps_forward", number(row, "story_taps_forward"));
@@ -201,6 +202,34 @@ public final class WindsorMapper {
         }
     }
 
+    /**
+     * Like {@link #number} but keeps fractions, for ratios such as a Reel's skip rate: a whole value comes back
+     * as a Long, anything else as a Double. Null when missing or unreadable (never zero).
+     */
+    public static Number decimal(JsonNode row, String field) {
+        JsonNode v = row.path(field);
+        if (v.isMissingNode() || v.isNull()) {
+            return null;
+        }
+        String s = v.isNumber() ? v.asString() : v.asString().trim().replace(",", "");
+        if (s.isEmpty()) {
+            return null;
+        }
+        try {
+            return wholeOrDouble(Double.parseDouble(s));
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    /** A Long when {@code d} is whole, else the Double; null for NaN or infinity. */
+    public static Number wholeOrDouble(double d) {
+        if (Double.isNaN(d) || Double.isInfinite(d)) {
+            return null;
+        }
+        return d == Math.rint(d) && Math.abs(d) < 1e15 ? (Number) (long) d : (Number) d;
+    }
+
     public static LocalDate date(JsonNode row, String field) {
         String s = text(row, field);
         if (s == null) {
@@ -251,6 +280,12 @@ public final class WindsorMapper {
     }
 
     private static void put(Map<String, Long> m, String key, Long value) {
+        if (value != null) {
+            m.put(key, value);
+        }
+    }
+
+    private static void put(Map<String, Number> m, String key, Number value) {
         if (value != null) {
             m.put(key, value);
         }

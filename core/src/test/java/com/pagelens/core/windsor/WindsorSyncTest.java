@@ -95,7 +95,8 @@ class WindsorSyncTest {
                     {"data":[
                      {"account_id":"%1$s","media_id":"m1","media_caption":"Photo #yerevan","media_permalink":"https://www.instagram.com/p/AAA/","media_type":"IMAGE","media_product_type":"FEED","timestamp":"2026-11-01T08:00:00+0000","media_like_count":40,"media_comments_count":2,"media_reach":"900","media_views":1200,"media_saved":5,"media_shares":3,"media_engagement":50},
                      {"account_id":"%1$s","media_id":"m2","media_caption":"Reel","media_type":"REEL","media_product_type":"FEED","timestamp":"2026-11-02 07:30:00","media_like_count":80,"media_comments_count":1,"media_reach":3000,"media_views":5000,"media_reel_avg_watch_time":7400,"media_reel_total_watch_time":36000000,"media_reposts":4},
-                     {"account_id":"%2$s","media_id":"x1","media_type":"IMAGE","timestamp":"2026-11-02T07:30:00+0000"}
+                     {"account_id":"%2$s","media_id":"x1","media_type":"IMAGE","timestamp":"2026-11-02T07:30:00+0000"},
+                     {"media_id":"n1","media_type":"IMAGE","timestamp":"2026-11-02T07:30:00+0000"}
                     ]}""".formatted(ACC, OTHER));
         }
         if (f.contains("followers_count")) {
@@ -159,7 +160,9 @@ class WindsorSyncTest {
 
         assertThat(sync.run(id, JobType.FULL, Trigger.UI)).isEqualTo(Status.SUCCEEDED);
 
-        assertThat(count("SELECT count(*) FROM media WHERE account_id = " + id)).isEqualTo(2); // x1 belongs to OTHER
+        // x1 belongs to OTHER; n1 has no account_id, so it can't be attributed and is dropped.
+        assertThat(count("SELECT count(*) FROM media WHERE account_id = " + id)).isEqualTo(2);
+        assertThat(count("SELECT count(*) FROM media WHERE ig_media_id = 'n1'")).isZero();
         assertThat(jdbc.sql("SELECT media_type || '/' || media_product_type FROM media WHERE ig_media_id = 'm2'")
                 .query(String.class).single()).isEqualTo("VIDEO/REELS");
         assertThat(jdbc.sql("SELECT reach FROM media_insight_snapshot s JOIN media m ON m.id = s.media_id "
@@ -224,6 +227,22 @@ class WindsorSyncTest {
 
         assertThat(jdbc.sql("SELECT error_message FROM sync_run ORDER BY id DESC LIMIT 1").query(String.class).single())
                 .contains("media: HTTP 500");
+    }
+
+    @Test
+    void aFieldTheKeysPlanLacksFailsOnlyThatStepAndTheEchoedKeyIsMasked() {
+        long id = discover();
+        fake.on("GET", "/instagram", r -> r.query().get("fields").contains("media_caption")
+                ? new Response(400, "{\"error\":\"Field media_reposts is not available for your api key plan "
+                        + "(api_key=" + KEY + ", key " + KEY + ")\"}", Map.of())
+                : answer(r));
+
+        assertThat(sync.run(id, JobType.FULL, Trigger.UI)).isEqualTo(Status.PARTIAL);
+
+        String error = jdbc.sql("SELECT error_message FROM sync_run ORDER BY id DESC LIMIT 1").query(String.class).single();
+        assertThat(error).contains("media: HTTP 400").contains("api_key=***").doesNotContain(KEY)
+                .doesNotContain("rejected the API key");
+        assertThat(count("SELECT count(*) FROM account_daily_metric WHERE reach = 700")).isEqualTo(1); // later steps ran
     }
 
     @Test

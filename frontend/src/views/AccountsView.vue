@@ -141,8 +141,14 @@ async function addFromWindsor() {
     const added = found.filter((f) => f.added)
     toast.add({
       severity: found.length ? 'success' : 'warn',
-      summary: found.length ? `Windsor.ai:  account(s),  new` : 'Windsor.ai returned no Instagram accounts',
-      detail: found.length ? 'First sync started for the new ones.' : 'Connect the account in your Windsor.ai workspace first.',
+      summary: found.length
+        ? `Windsor.ai: ${found.length} account(s), ${added.length} new`
+        : 'Windsor.ai returned no Instagram accounts',
+      detail: !found.length
+        ? 'Connect the account in your Windsor.ai workspace first.'
+        : added.length
+          ? 'First sync started for the new ones.'
+          : 'All of them were already added.',
       life: 6000,
     })
     for (const f of added) if (f.loginType === 'WINDSOR' && f.accountId) await syncNow(f.accountId, true)

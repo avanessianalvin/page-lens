@@ -12,8 +12,8 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
@@ -42,6 +42,14 @@ public class WindsorClient {
 
     private static final Logger log = LoggerFactory.getLogger(WindsorClient.class);
     private static final Logger apiLog = LoggerFactory.getLogger("pagelens.api-calls");
+
+    /**
+     * Error texts that mean the key itself was refused. Narrow on purpose: "field X is not available for your api
+     * key plan" is a per-field problem, not a rejected key, and must not abort the whole run.
+     */
+    static final Pattern KEY_REJECTED = Pattern.compile("(?i)not authori[sz]ed|unauthori[sz]ed"
+            + "|(invalid|wrong|unknown|expired|missing|revoked) api[ _]?key"
+            + "|api[ _]?key (is )?(invalid|not valid|not found|expired|revoked|missing|required)");
 
     private final WindsorProperties props;
     private final ApiCallRecorder recorder;
@@ -100,9 +108,8 @@ public class WindsorClient {
             HttpResponse<String> res = http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
             status = res.statusCode();
             JsonNode body = parse(res.body());
-            String error = errorMessage(body);
-            String lower = error == null ? "" : error.toLowerCase(Locale.ROOT);
-            if (status == 401 || status == 403 || lower.contains("not authorized") || lower.contains("api key")) {
+            String error = clean(errorMessage(body));
+            if (status == 401 || status == 403 || (error != null && KEY_REJECTED.matcher(error).find())) {
                 errorCode = "auth";
                 throw new WindsorException(Kind.AUTH, "Windsor rejected the API key (" + error + ")", null);
             }
@@ -125,7 +132,7 @@ public class WindsorClient {
             return rows;
         } catch (IOException e) {
             errorCode = "network";
-            throw new WindsorException(Kind.FAILED, "Windsor call failed: " + e.getMessage(), e);
+            throw new WindsorException(Kind.FAILED, "Windsor call failed: " + clean(e.getMessage()), e);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             errorCode = "interrupted";
@@ -137,13 +144,20 @@ public class WindsorClient {
         }
     }
 
+    /** Masks secrets in text Windsor sent back: api_key=… parameters and the key itself, wherever it appears. */
+    private String clean(String text) {
+        String masked = SecretMasker.mask(text);
+        String key = props.apiKey();
+        return masked == null || key == null || key.isBlank() ? masked : masked.replace(key, "***");
+    }
+
     private JsonNode parse(String body) {
         String text = body == null || body.isBlank() ? "{}" : body;
         try {
             return json.readTree(text);
         } catch (JacksonException e) {
             throw new WindsorException(Kind.FAILED, "Windsor returned non-JSON: "
-                    + (text.length() > 200 ? text.substring(0, 200) : text), e);
+                    + clean(text.length() > 200 ? text.substring(0, 200) : text), e);
         }
     }
 

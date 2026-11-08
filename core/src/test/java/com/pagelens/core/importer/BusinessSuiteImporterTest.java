@@ -20,8 +20,10 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 
 import com.pagelens.core.importer.BusinessSuiteImporter.ImportException;
 import com.pagelens.core.importer.BusinessSuiteImporter.Report;
+import com.pagelens.core.instagram.IgModels.IgMedia;
 import com.pagelens.core.instagram.LoginType;
 import com.pagelens.core.repo.AccountRepository;
+import com.pagelens.core.repo.MediaRepository;
 import com.pagelens.core.repo.AuditLogRepository.Actor;
 import com.pagelens.testsupport.FakeGraphApi;
 import com.pagelens.testsupport.PageLensTestProperties;
@@ -50,6 +52,8 @@ class BusinessSuiteImporterTest {
     BusinessSuiteImporter importer;
     @Autowired
     AccountRepository accounts;
+    @Autowired
+    MediaRepository media;
     @Autowired
     JdbcClient jdbc;
 
@@ -121,6 +125,40 @@ class BusinessSuiteImporterTest {
         Report report = importer.importCsv(bytes, id, Actor.UI);
         assertThat(report.posts()).isEqualTo(1);
         assertThat(report.accounts()).containsExactly("@chosen");
+    }
+
+    @Test
+    void aPartialCsvKeepsWhatADirectSyncAlreadyStored() {
+        long id = accounts.upsertConnected("17841400000000066", LoginType.INSTAGRAM_LOGIN, null, "direct");
+        media.upsert(id, new IgMedia("1801", "caption", "VIDEO", "REELS", null, null, null, null, 40L, 2L, null, null),
+                false, "{\"from\":\"graph\"}");
+
+        // No "Post type", "Likes" or "Comments" columns.
+        byte[] csv = "Post ID,Reach,Avg rate\n1801,10,0.37\n".getBytes(StandardCharsets.UTF_8);
+        Report report = importer.importCsv(csv, id, Actor.UI);
+
+        assertThat(report.posts()).isEqualTo(1);
+        assertThat(jdbc.sql("SELECT media_type || '/' || media_product_type || '/' || like_count || '/' || comments_count "
+                + "|| '/' || raw_json FROM media WHERE ig_media_id = '1801'").query(String.class).single())
+                .isEqualTo("VIDEO/REELS/40/2/{\"from\":\"graph\"}");
+        assertThat(jdbc.sql("SELECT extra_metrics FROM media_insight_snapshot s JOIN media m ON m.id = s.media_id "
+                + "WHERE m.ig_media_id = '1801'").query(String.class).single()).contains("\"avg_rate\":0.37");
+    }
+
+    @Test
+    void skipsPostsThatBelongToAnotherAccount() {
+        long owner = accounts.upsertReadOnlySource("17841400000000077", LoginType.IMPORT, "owner");
+        long chosen = accounts.upsertReadOnlySource("17841400000000066", LoginType.IMPORT, "chosen");
+        media.upsert(owner, new IgMedia("1801", null, "IMAGE", "FEED", null, null, null, null, null, null, null, null),
+                false, "{}");
+
+        byte[] csv = "Post ID,Reach\n1801,10\n1802,20\n".getBytes(StandardCharsets.UTF_8);
+        Report report = importer.importCsv(csv, chosen, Actor.UI);
+
+        assertThat(report.posts()).isEqualTo(1);
+        assertThat(report.skipped()).containsExactly("row 2: post 1801 belongs to @owner, not @chosen");
+        assertThat(jdbc.sql("SELECT count(*) FROM media_insight_snapshot s JOIN media m ON m.id = s.media_id "
+                + "WHERE m.ig_media_id = '1801'").query(Long.class).single()).isZero();
     }
 
     @Test

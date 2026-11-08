@@ -300,7 +300,13 @@ public class WindsorSync {
         String extra = null;
         if (!m.extra().isEmpty()) {
             ObjectNode x = json.createObjectNode();
-            m.extra().forEach(x::put);
+            m.extra().forEach((k, n) -> {
+                if (n instanceof Long l) {
+                    x.put(k, l);
+                } else {
+                    x.put(k, n.doubleValue());
+                }
+            });
             extra = x.toString();
         }
         if (v.isEmpty() && extra == null) {

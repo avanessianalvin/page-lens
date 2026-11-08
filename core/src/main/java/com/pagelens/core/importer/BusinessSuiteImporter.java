@@ -13,6 +13,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 import org.slf4j.Logger;
@@ -219,6 +220,14 @@ public class BusinessSuiteImporter {
                             id -> accounts.upsertReadOnlySource(id, LoginType.IMPORT, user));
                     username = accounts.findById(accountId).map(Account::username).orElse(igUserId);
                 }
+                Optional<Long> owner = media.accountOf(postId);
+                if (owner.isPresent() && owner.get() != accountId) {
+                    // The upsert keeps a post's account, so importing it here would file the snapshot under another one.
+                    skippedCount++;
+                    String ownerName = accounts.findById(owner.get()).map(a -> "@" + a.username()).orElse("another account");
+                    note(skipped, "row " + (r + 1) + ": post " + postId + " belongs to " + ownerName + ", not @" + username);
+                    continue;
+                }
 
                 String published = cell(row, cols.get(Col.PUBLISHED));
                 Instant postedAt = time(published, zone);
@@ -238,9 +247,11 @@ public class BusinessSuiteImporter {
                 ObjectNode extra = json.createObjectNode();
                 extraCols.forEach((i, key) -> {
                     String raw = cell(row, i);
-                    Long n = number(raw);
-                    if (n != null) {
-                        extra.put(key, n);
+                    Number n = decimal(raw);
+                    if (n instanceof Long l) {
+                        extra.put(key, l);
+                    } else if (n != null) {
+                        extra.put(key, n.doubleValue());
                     } else if (raw != null) {
                         extraNonNumeric.add(table.getFirst().get(i).trim());
                     }
@@ -260,7 +271,7 @@ public class BusinessSuiteImporter {
                 IgMedia m = new IgMedia(postId, cell(row, cols.get(Col.CAPTION)), type[0], type[1],
                         cell(row, cols.get(Col.PERMALINK)), null, null, postedAt, v.get("likes"), v.get("comments"),
                         null, raw);
-                long mediaId = media.upsert(accountId, m, story, raw.toString());
+                long mediaId = media.upsert(accountId, m, story, raw.toString(), false);
                 posts++;
                 touched.add("@" + username);
                 if (!v.isEmpty() || !extra.isEmpty()) {
@@ -331,6 +342,18 @@ public class BusinessSuiteImporter {
         return Math.round(Double.parseDouble(t));
     }
 
+    /** Like {@link #number} but keeps fractions (a Long when whole, else a Double), for extra columns. */
+    static Number decimal(String s) {
+        if (s == null) {
+            return null;
+        }
+        String t = s.replace(",", "").replace(" ", "").replace(" ", "");
+        if (t.isEmpty() || !t.matches("-?\\d+(\\.\\d+)?")) {
+            return null;
+        }
+        return WindsorMapper.wholeOrDouble(Double.parseDouble(t));
+    }
+
     /** Export times are in the owner's zone (Business Suite shows the viewer's local time). */
     static Instant time(String s, ZoneId zone) {
         if (s == null) {
@@ -364,6 +387,7 @@ public class BusinessSuiteImporter {
         if (t.contains("image") || t.contains("photo")) {
             return new String[] {"IMAGE", "FEED"};
         }
-        return new String[] {"UNKNOWN", "FEED"};
+        // No (or an unrecognised) "Post type": leave both open so a type already stored is kept.
+        return new String[] {"UNKNOWN", null};
     }
 }

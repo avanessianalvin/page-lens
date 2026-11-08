@@ -1,6 +1,6 @@
 # Project status and handoff
 
-The state of PageLens for whoever picks up next (a new session or a person). Read this first, then the documents it links to. Last updated: **2026-11-06**.
+The state of PageLens for whoever picks up next (a new session or a person). Read this first, then the documents it links to. Last updated: **2026-11-07**.
 
 ## Where things stand
 
@@ -8,8 +8,8 @@ The state of PageLens for whoever picks up next (a new session or a person). Rea
 |---|---|
 | Plan phases 0–4 (foundation, read-only core, MCP + analysis, write actions, hardening) | **Done and committed** by the owner (commits `phase 1` … `phase 4`). Details: [CHANGELOG.md](../CHANGELOG.md). |
 | Meta developer app | **Not created.** `developers.facebook.com` answers "Meta for Developers is not available in this location" from Armenia. See [META_ACCESS.md](META_ACCESS.md). |
-| Read-only sources: Windsor.ai sync and Meta Business Suite CSV import | **Built and tested, not committed yet.** Not yet tried against the real services. CHANGELOG has an "Read-only data sources" entry. |
-| Tests | Last full run: core 98, app-web 24, app-mcp 11. All passed, none skipped (Docker was up). Every module is above the 70 % line-coverage floor. |
+| Read-only sources: Windsor.ai sync and Meta Business Suite CSV import | **Built, tested and reviewed, not committed yet.** A pre-commit code review on 2026-11-07 found 10 issues; 1–8 are fixed (CHANGELOG lists them), 9–10 are open below. Not yet tried against the real services. |
+| Tests | Last full run 2026-11-07: core 105, app-web 25, app-mcp 11. All passed, none skipped (Docker was up). Line coverage: core 81.9 %, app-web 83.7 %, app-mcp 89.0 % (floor 70 %). |
 
 ## Timeline
 
@@ -40,7 +40,6 @@ The state of PageLens for whoever picks up next (a new session or a person). Rea
 ### Owner actions
 
 - [ ] **Commit** the read-only sources work (see `git status`). The owner always commits; never commit for them.
-- [ ] **Rebuild the jar:** stop app-web, run `./mvnw -DskipTests package`, then start it again. The last `verify` couldn't replace `app-web/target/pagelens-web.jar` while it was in use.
 - [ ] **Windsor.ai trial:**
   1. Sign up and connect the Instagram account under the "Instagram" source.
   2. Set `WINDSOR_API_KEY` in `.env` and restart app-web.
@@ -59,6 +58,11 @@ The state of PageLens for whoever picks up next (a new session or a person). Rea
 - [ ] Adjust `WindsorMapper` field groups and parsing to Windsor's real responses. Record what you find in API_NOTES ("Verified 2026-11-06: Windsor.ai" and "Still to verify").
 - [ ] Adjust the column aliases in `BusinessSuiteImporter` to a real export.
 - [ ] Work through the rest of API_NOTES' "Still to verify" list. Most of it needs a direct Meta connection.
+
+### Development, low priority (from the 2026-11-07 review)
+
+- [ ] Windsor quota: each account's sync fetches every account's rows and filters locally, so calls and quota grow with the number of Windsor accounts. Filter per account in the request (if Windsor supports it) or fetch once per scheduler pass.
+- [ ] Duplication: the "does this login type sync?" check (`== IMPORT`) is repeated in `SyncScheduler`, `AlertService` and `SyncService`; add `LoginType.syncs()`. The snapshot building is copied in `WindsorSync.snapshot` and `BusinessSuiteImporter`; share one helper.
 
 ### Not built (options only)
 

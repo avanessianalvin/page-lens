@@ -22,6 +22,15 @@
 - REST: `GET /api/sources`, `POST /api/sources/windsor/accounts`, `POST /api/sources/import/business-suite`.
 - Tests: `WindsorSyncTest` and `WindsorMapperTest` (fake connector API), `BusinessSuiteImporterTest` and `CsvReaderTest`, `PageLensSourcesApiTest`.
 - **Not yet checked against the live services:** the Windsor field combinations and response shapes, and the exact Business Suite column names. See API_NOTES.
+- **Fixes from the pre-commit review (2026-11-07):**
+  - `MediaRepository.upsert` no longer lets a missing value overwrite a known one: a null `like_count`/`comments_count`/product type or an `UNKNOWN` media type keeps the stored value. CSV imports only fill in `raw_json` when there is none. Windsor stories no longer claim to be `IMAGE`.
+  - Windsor rows without an `account_id` are dropped instead of being written to every Windsor account.
+  - A CSV row whose post already belongs to another account is skipped and listed in the report, instead of filing its snapshot under that account.
+  - Only a 401/403 or an explicit "invalid/expired API key" message counts as a rejected Windsor key. Per-field errors (e.g. "not available for your api key plan") now fail just that step.
+  - Windsor error texts are masked (`api_key=…` and the key itself) before they are logged, stored or returned.
+  - Fractional extras (e.g. the Reels skip rate, decimal CSV columns) keep their decimals instead of being rounded.
+  - `/api/accounts/connect` and `/connect-token` refuse `WINDSOR` and `IMPORT` with a 400.
+  - The "Add from Windsor.ai" toast shows the counts again.
 
 ### Phase 4: Hardening
 

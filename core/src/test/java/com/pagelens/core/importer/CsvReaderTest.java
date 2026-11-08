@@ -38,7 +38,10 @@ class CsvReaderTest {
         assertThat(BusinessSuiteImporter.type("IG carousel")).containsExactly("CAROUSEL_ALBUM", "FEED");
         assertThat(BusinessSuiteImporter.type("IG story")).containsExactly("IMAGE", "STORY");
         assertThat(BusinessSuiteImporter.type("IG image")).containsExactly("IMAGE", "FEED");
-        assertThat(BusinessSuiteImporter.type(null)).containsExactly("UNKNOWN", "FEED");
+        assertThat(BusinessSuiteImporter.type(null)).containsExactly("UNKNOWN", null);
+        assertThat(BusinessSuiteImporter.decimal("0.37")).isEqualTo(0.37);
+        assertThat(BusinessSuiteImporter.decimal("1,200")).isEqualTo(1200L);
+        assertThat(BusinessSuiteImporter.decimal("n/a")).isNull();
         ZoneId yerevan = ZoneId.of("Asia/Yerevan");
         assertThat(BusinessSuiteImporter.time("11/01/2026 12:00", yerevan)).isEqualTo(Instant.parse("2026-11-01T08:00:00Z"));
         assertThat(BusinessSuiteImporter.time("2026-11-01 12:00", yerevan)).isEqualTo(Instant.parse("2026-11-01T08:00:00Z"));

@@ -44,11 +44,13 @@ public class AccountConnectionService {
     }
 
     public String authorizationUrl(LoginType type, String state) {
+        requireDirect(type);
         return oauth.authorizationUrl(type, state);
     }
 
     /** Completes the OAuth redirect: exchanges the code and stores every account it grants access to. */
     public List<Account> completeAuthorization(LoginType type, String code) {
+        requireDirect(type);
         if (type == LoginType.INSTAGRAM_LOGIN) {
             IssuedToken token = oauth.instagramExchangeCode(code);
             return List.of(connectInstagram(token, String.join(",", MetaOAuthClient.INSTAGRAM_SCOPES), "oauth"));
@@ -63,6 +65,7 @@ public class AccountConnectionService {
      * are exchanged for a long-lived one first.
      */
     public List<Account> connectWithToken(LoginType type, String accessToken) {
+        requireDirect(type);
         String token = accessToken == null ? "" : accessToken.trim();
         if (token.isEmpty()) {
             throw new IllegalArgumentException("Token is empty");
@@ -71,6 +74,14 @@ public class AccountConnectionService {
             return List.of(connectInstagram(new IssuedToken(token, "bearer", null, null, null), null, "pasted-token"));
         }
         return connectFacebook(oauth.facebookLongLived(token), "pasted-token");
+    }
+
+    /** Meta connections only: WINDSOR and IMPORT accounts are added from Accounts → Add from Windsor.ai / Import CSV. */
+    private static void requireDirect(LoginType type) {
+        if (type == null || !type.direct()) {
+            throw new IllegalArgumentException("loginType must be INSTAGRAM_LOGIN or FACEBOOK_LOGIN; "
+                    + type + " accounts are added through Accounts → Add from Windsor.ai or Import CSV");
+        }
     }
 
     /** Disconnect = delete the account and all its data (Meta platform terms; plan section 12). */

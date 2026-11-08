@@ -67,8 +67,20 @@ public class MediaRepository {
         this.jdbc = jdbc;
     }
 
-    /** Idempotent upsert on the Instagram media id; returns the PageLens id. */
+    /** Idempotent upsert on the Instagram media id; returns the PageLens id. The new raw JSON replaces the stored one. */
     public long upsert(long accountId, IgMedia m, boolean story, String rawJson) {
+        return upsert(accountId, m, story, rawJson, true);
+    }
+
+    /**
+     * Idempotent upsert on the Instagram media id; returns the PageLens id. Values the source didn't return
+     * (null, or an UNKNOWN media type) never overwrite stored ones, so a partial source such as a CSV export can
+     * run alongside a full one.
+     *
+     * @param replaceRaw false for a secondary source (CSV import): its raw row is stored only when there is none yet
+     */
+    public long upsert(long accountId, IgMedia m, boolean story, String rawJson, boolean replaceRaw) {
+        String productGiven = m.mediaProductType() == null || m.mediaProductType().isBlank() ? null : m.mediaProductType();
         return jdbc.sql("""
                         INSERT INTO media (account_id, ig_media_id, media_type, media_product_type, caption, permalink,
                                            thumbnail_url, media_url, posted_at, is_story, like_count, comments_count,
@@ -76,23 +88,35 @@ public class MediaRepository {
                         VALUES (:acc, :igId, :type, :product, :caption, :permalink, :thumb, :url, :posted, :story,
                                 :likes, :comments, :shortcode, :raw)
                         ON CONFLICT (ig_media_id) DO UPDATE SET
-                            media_type = EXCLUDED.media_type, media_product_type = EXCLUDED.media_product_type,
+                            media_type = CASE WHEN EXCLUDED.media_type = 'UNKNOWN' THEN media.media_type
+                                              ELSE EXCLUDED.media_type END,
+                            media_product_type = COALESCE(CAST(:productGiven AS TEXT), media.media_product_type),
                             caption = COALESCE(EXCLUDED.caption, media.caption),
                             permalink = COALESCE(EXCLUDED.permalink, media.permalink),
                             thumbnail_url = COALESCE(EXCLUDED.thumbnail_url, media.thumbnail_url),
                             media_url = COALESCE(EXCLUDED.media_url, media.media_url),
                             posted_at = COALESCE(EXCLUDED.posted_at, media.posted_at),
-                            like_count = EXCLUDED.like_count, comments_count = EXCLUDED.comments_count,
+                            like_count = COALESCE(EXCLUDED.like_count, media.like_count),
+                            comments_count = COALESCE(EXCLUDED.comments_count, media.comments_count),
                             shortcode = COALESCE(EXCLUDED.shortcode, media.shortcode),
-                            raw_json = EXCLUDED.raw_json, updated_at = CURRENT_TIMESTAMP
+                            raw_json = CASE WHEN :replaceRaw THEN EXCLUDED.raw_json
+                                            ELSE COALESCE(media.raw_json, EXCLUDED.raw_json) END,
+                            updated_at = CURRENT_TIMESTAMP
                         RETURNING id
                         """)
                 .param("acc", accountId).param("igId", m.id()).param("type", m.mediaType() == null ? "UNKNOWN" : m.mediaType())
-                .param("product", m.effectiveProductType()).param("caption", m.caption()).param("permalink", m.permalink())
+                .param("product", m.effectiveProductType()).param("productGiven", productGiven)
+                .param("replaceRaw", replaceRaw).param("caption", m.caption()).param("permalink", m.permalink())
                 .param("thumb", m.thumbnailUrl()).param("url", m.mediaUrl()).param("posted", ts(m.timestamp()))
                 .param("story", story).param("likes", m.likeCount()).param("comments", m.commentsCount())
                 .param("shortcode", m.shortcode()).param("raw", rawJson)
                 .query(Long.class).single();
+    }
+
+    /** The PageLens account a stored post belongs to; empty when the post isn't stored. */
+    public Optional<Long> accountOf(String igMediaId) {
+        return jdbc.sql("SELECT account_id FROM media WHERE ig_media_id = :id").param("id", igMediaId)
+                .query(Long.class).optional();
     }
 
     public Optional<Long> idFor(String igMediaId) {
