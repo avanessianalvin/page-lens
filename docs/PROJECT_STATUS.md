@@ -1,15 +1,16 @@
 # Project status and handoff
 
-The state of PageLens for whoever picks up next (a new session or a person). Read this first, then the documents it links to. Last updated: **2026-11-07**.
+The state of PageLens for whoever picks up next (a new session or a person). Read this first, then the documents it links to. Last updated: **2026-12-02**.
 
 ## Where things stand
 
 | Area | State |
 |---|---|
 | Plan phases 0–4 (foundation, read-only core, MCP + analysis, write actions, hardening) | **Done and committed** by the owner (commits `phase 1` … `phase 4`). Details: [CHANGELOG.md](../CHANGELOG.md). |
-| Meta developer app | **Not created.** `developers.facebook.com` answers "Meta for Developers is not available in this location" from Armenia. See [META_ACCESS.md](META_ACCESS.md). |
-| Read-only sources: Windsor.ai sync and Meta Business Suite CSV import | **Built, tested and reviewed, not committed yet.** A pre-commit code review on 2026-11-07 found 10 issues; 1–8 are fixed (CHANGELOG lists them), 9–10 are open below. Not yet tried against the real services. |
-| Tests | Last full run 2026-11-07: core 105, app-web 25, app-mcp 11. All passed, none skipped (Docker was up). Line coverage: core 81.9 %, app-web 83.7 %, app-mcp 89.0 % (floor 70 %). |
+| Meta developer app | **Exists since 2026-12-02** (app "Testing01", Unified Login dashboard). How the owner got access despite the Armenia block isn't recorded; see [META_ACCESS.md](META_ACCESS.md) for the background. |
+| First live account | **@kafka.kaffee connected 2026-12-03 via Facebook Login** (Page "Scubert.sian", pasted Graph API Explorer token). The first full sync SUCCEEDED (91 daily rows, 194 Meta calls, all 200). The account is new (0 posts, 0 followers), so all metrics are 0 for now. Findings are in [API_NOTES.md](API_NOTES.md) "Verified 2026-12-03". |
+| Read-only sources: Windsor.ai sync and Meta Business Suite CSV import | **Built, tested, reviewed and committed** by the owner (commits `7e54ab2` and `88f5a40`, 2026-11-07/08). A pre-commit code review on 2026-11-07 found 10 issues; 1–8 are fixed (CHANGELOG lists them), 9–10 are open below. Not yet tried against the real services. |
+| Tests | Last full run 2026-12-02: core 105, app-web 25, app-mcp 11. All passed, none skipped (Docker was up). Line coverage: core 81.9 %, app-web 83.7 %, app-mcp 89.0 % (floor 70 %). |
 
 ## Timeline
 
@@ -34,13 +35,23 @@ The state of PageLens for whoever picks up next (a new session or a person). Rea
    - **D. CSV import:** login type `IMPORT`, `core/.../importer/BusinessSuiteImporter`.
      - Accounts → "Import CSV" loads a Meta Business Suite content export.
    - Both are read-only. REST endpoints are under `/api/sources`.
+8. **First live Meta connection (2026-12-02/03).** The owner got a Meta developer app. Connecting took these steps:
+   - The app's dashboard has no Instagram app secret, so the token route was used.
+   - A Facebook token was pasted, which needs `META_APP_ID`/`META_APP_SECRET` for the 60-day exchange.
+   - Insights and Pages permissions were added to the app's use cases.
+   - @kafka.kaffee was connected to the Page in Business Suite.
+   - The `.env` encryption key had to be regenerated: it had held a copy of the dashboard password hash.
 
 ## Open items
 
 ### Owner actions
 
-- [ ] **Commit** the read-only sources work (see `git status`). The owner always commits; never commit for them.
-- [ ] **Windsor.ai trial:**
+- [x] **Commit** the read-only sources work. Done 2026-11-08 (`88f5a40`). The owner always commits; never commit for them.
+- [ ] **Uncommitted change** (as of 2026-12-02): one line in `core/.../repo/MediaRepository.java` now uses `Math.clamp(q.limit(), 1, 500)` instead of `Math.min(Math.max(...))` for the posts page size. The behaviour is the same. Commit it or discard it.
+- [ ] **Back up `PAGELENS_ENCRYPTION_KEY`** (regenerated 2026-12-03) somewhere safe, apart from the database. Then delete `.env.bak-before-key` (it holds the old `.env`) and `docs/img.png` (a Graph API Explorer screenshot).
+- [ ] **Reconnect @kafka.kaffee before 2027-02-01.** Facebook Login tokens can't be refreshed silently. Use a new Graph API Explorer token with the same permissions, then Accounts → Paste a token → Facebook Login.
+- [ ] Post something on @kafka.kaffee (or connect an account with posts) so media fields, media insights and comments get checked against real data.
+- [ ] **Windsor.ai trial** (now optional, since a direct Meta connection works):
   1. Sign up and connect the Instagram account under the "Instagram" source.
   2. Set `WINDSOR_API_KEY` in `.env` and restart app-web.
   3. Click Accounts → Add from Windsor.ai.
@@ -51,7 +62,7 @@ The state of PageLens for whoever picks up next (a new session or a person). Rea
   - Rotate the DB password; the real one is in `scripts/db/create-schema.sql`, which was pushed.
   - Enable the hook with `git config core.hooksPath .githooks`.
   - The owner **declined** reverting the bcrypt hash in `.env.example` and the password in `create-schema.sql`. Don't ask again. The hook will block the hash line unless it's marked `pagelens:allow-secret` or the commit uses `--no-verify`.
-- [ ] Switch the system `JAVA_HOME` to JDK 21. The default is still 17, at `C:\Program Files\Java\jdk-21`.
+- [x] Switch the system `JAVA_HOME` to JDK 21. Done (checked 2026-12-02: `C:\Program Files\Java\jdk-21`, `java -version` 21.0.7).
 
 ### Development, once real data arrives
 
@@ -70,18 +81,20 @@ The state of PageLens for whoever picks up next (a new session or a person). Rea
 
 ## Environment facts (this machine)
 
-- Windows 10. The build needs JDK 21: `export JAVA_HOME="/c/Program Files/Java/jdk-21"` in Git Bash. Python isn't installed; perl and PowerShell are.
+- Windows 10. The system `JAVA_HOME` is JDK 21 (`C:\Program Files\Java\jdk-21`), which the build needs. Use `.\mvnw.cmd` in PowerShell. Python isn't installed; perl and PowerShell are.
 - PostgreSQL 17 runs locally. Docker Desktop is used only by the tests (Testcontainers).
-- `.env` (git-ignored) holds the DB settings, `PAGELENS_WEB_USERNAME` and `PAGELENS_WEB_PASSWORD_HASH`. It has no Meta app credentials and no Windsor key yet. A copy of the earlier version is at `%TEMP%\env.backup`.
+- `.env` (git-ignored) holds the DB settings, `PAGELENS_WEB_USERNAME` and `PAGELENS_WEB_PASSWORD_HASH`. Since 2026-12-03 it also has `META_APP_ID`/`META_APP_SECRET` and a regenerated `PAGELENS_ENCRYPTION_KEY`. There is no Windsor key yet. A copy of the earlier version is at `%TEMP%\env.backup`.
 - The owner is in Yerevan, Armenia. A proxy app had once left `127.0.0.1:2080` in the Windows proxy settings.
 
 ## Where to look
 
 | Need | Document |
 |---|---|
+| Big picture: parts, data flow, why Docker, why JDBC | [ARCHITECTURE.md](ARCHITECTURE.md) |
 | Rules, architecture, constraints | [CLAUDE.md](../CLAUDE.md) |
 | What was built, phase by phase, and why | [CHANGELOG.md](../CHANGELOG.md) |
 | Install, Meta app, Claude MCP setup | [SETUP.md](SETUP.md) |
+| Connecting an account via Facebook Login, step by step (the route that worked) | [META_CONNECT_GUIDE.md](META_CONNECT_GUIDE.md) |
 | Running it: sync, backups, troubleshooting | [RUNBOOK.md](RUNBOOK.md) |
 | Meta and Windsor API facts, and what's still unverified | [API_NOTES.md](API_NOTES.md) |
 | The Armenia block, alternatives, free-plan limits | [META_ACCESS.md](META_ACCESS.md) |

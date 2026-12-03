@@ -188,6 +188,20 @@ Sources: [Windsor API docs](https://windsor.ai/api-documentation/), [pricing](ht
 - Assumed columns: `Post ID, Account ID, Account username, Account name, Description, Duration (sec), Publish time, Permalink, Post type, Data comment, Date, Views, Reach, Likes, Shares, Follows, Comments, Saves`. Publish time is `MM/DD/YYYY HH:MM` in the viewer's local time, "Post type" is `IG image`, `IG carousel`, `IG reel` or `IG story`, and "Date" is `Lifetime`.
 - This comes from community descriptions of the export, **not** from a Meta reference page (none exists). The importer matches headers by name and reports the columns it used, so a real export will show whether it fits.
 
+## Verified 2026-12-03: first live account (Facebook Login)
+
+The first real connection: @kafka.kaffee via Facebook Login, Graph API v27.0, app "Testing01". It's a new account (0 posts, 0 followers), so it confirms the connection and the call shapes, not real metric values.
+
+- **App Dashboard (new apps):** the app's Instagram page is titled "Instagram API (Unified Login)". It shows a Facebook Login for Business *configuration ID*, but **no Instagram app ID or secret**, so PageLens's Instagram Login "Connect" can't be configured from it. Its step 2 "Generate access tokens" issues a **Facebook** user token (`EAA…`). `graph.instagram.com/me` rejects that token with `Invalid OAuth access token - Cannot parse access token`.
+- **Use cases gate the Explorer's permissions:** the default Instagram use case offered only `instagram_basic`, `instagram_manage_messages`, `instagram_manage_comments` and `instagram_content_publish`. `instagram_manage_insights`, `pages_show_list`, `pages_read_engagement` and `business_management` had to be added to the app's use cases before the Graph API Explorer offered them.
+- **A working token:** Graph API Explorer → *Get User Access Token* with `instagram_basic, instagram_manage_insights, pages_show_list, pages_read_engagement, business_management`, ticking the Page and the IG account in the popup. System-user tokens (Business Suite → System users) don't fit PageLens's Facebook flow.
+- **`/me/accounts?fields=name,instagram_business_account{username}`** lists the Page *without* `instagram_business_account` until the IG account is connected to that Page. Here it was connected in Business Suite (IG account → Connected assets → Facebook Page). That needed the Page in the business portfolio first; with the Page outside the portfolio, Business Suite says "No Pages available to connect". The Page-side "Linked accounts" menu and the Instagram app's Edit profile → Page entry weren't present for this owner.
+- **`fb_exchange_token` works** with `META_APP_ID`/`META_APP_SECRET` (200). The resulting token expires after about 60 days (stored expiry 2027-02-01).
+- **Sync calls (all 200):** IG User profile, `/media` (empty), and 186 `/insights` calls (daily account insights 2026-09-03 → 2026-12-02, 91 days).
+  - For this zero-activity account, daily metrics came back as **0, not missing**: reach, views, accounts_engaged, total_interactions, likes, comments, shares, saves, replies, profile_links_taps. `followers_count` was stored for the latest day only.
+  - Audience demographics stored nothing and logged no warning (expected under 100 followers).
+  - `account_type` is NULL for this Facebook Login account.
+
 ## Still to verify (needs a live account)
 
 - [ ] **Windsor:** each field group (profile, daily, daily totals, media, comments, stories, audience) works with a real key; `date` on daily rows is the metric day; the API works on the free plan.
@@ -197,7 +211,8 @@ Sources: [Windsor API docs](https://windsor.ai/api-documentation/), [pricing](ht
 - [ ] Error returned when `media_publish` is called for a container that is already `PUBLISHED`.
 - [ ] Whether Instagram Login supports resumable (local file) upload. Its Upload Media page was missing; PageLens allows local upload only for Facebook Login.
 
-- [ ] Whether Instagram Login and Facebook Login accept `http://localhost:8080/auth/callback`. Fallback: paste a dashboard-generated token.
+- [ ] Whether Instagram Login and Facebook Login accept `http://localhost:8080/auth/callback`. Fallback: paste a dashboard-generated token. (Still open: the first account, 2026-12-03, was connected with a pasted Graph API Explorer token.)
+- [ ] Media fields, media insights and comments on real posts. The first live account has no posts yet.
 - [ ] `media_product_type` and `caption` availability with Instagram Login.
 - [ ] IG Comment fields `like_count`, `hidden`.
 - [ ] `/stories` with Instagram Login.

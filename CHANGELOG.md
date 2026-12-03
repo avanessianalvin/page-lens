@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Tests
+
+- `PageLensWebApplicationTest` now waits after each test for background (`ui`) sync runs to finish (`@AfterEach awaitBackgroundSyncs`, 30 s limit). The OAuth callback and sync-all tests start async syncs that used to outlive their test. The next test's cleanup then deleted the account, which logged about 90 foreign-key errors (`api_call_log`, `media`), and `ConnectException`s once the fake API had closed. The tests passed either way; the log is now clean of them.
+
 ### Read-only data sources (no Meta developer app needed)
 
 `developers.facebook.com` is blocked in Armenia ("not available in this location"), so without a Meta app the Graph API sync can't be set up. The owner chose two read-only fallbacks, both documented in `docs/META_ACCESS.md`:
@@ -161,7 +165,7 @@
 ### Phase 1 decisions
 
 - **Unified Login not implemented.** It needs a business portfolio and system-user tokens, and its docs are incomplete. Instagram Login and Facebook Login cover the owner's mixed accounts.
-- **Persistence uses `JdbcClient` with explicit SQL instead of JPA entities.** Sync is upsert-heavy (`ON CONFLICT`), reads are analytic, and plain SQL keeps the SQLite option visible. Hibernate was removed.
+- **Persistence uses `JdbcClient` with explicit SQL instead of JPA entities.** Sync is upsert-heavy (`ON CONFLICT`), reads are analytic, and plain SQL keeps the SQLite option visible. Hibernate was removed. The owner confirmed keeping JDBC on 2026-12-03 (see docs/ARCHITECTURE.md).
 - **PrimeVue 4.5.5 (MIT) instead of 5.x.** PrimeVue 5, primeicons 8 and `@primeuix/themes` 3 switched to the PrimeUI license, which needs a registered key even for the free Community tier.
 - **Account-insight days are UTC days**, because Meta's day boundaries are undocumented. Display uses the owner's zone.
 

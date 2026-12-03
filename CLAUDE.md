@@ -8,22 +8,25 @@ PageLens is a local-first Instagram Insights service (Instagram Graph API → Po
 
 **Start every session by reading `docs/PROJECT_STATUS.md`.** It is the handoff: current state, what happened since Phase 4, open items for the owner and for development, and environment facts. Keep it current: update it at the end of any session that changes the project's state.
 
-In short: Meta's developer site is blocked in Armenia, so no Meta app exists yet (`docs/META_ACCESS.md`). Two read-only sources were added in its place:
+In short: Meta's developer site is blocked in Armenia (`docs/META_ACCESS.md`), so two read-only sources were added as fallbacks:
 
 - Windsor.ai sync (login type `WINDSOR`)
 - Meta Business Suite CSV import (login type `IMPORT`)
 
-Both are tested with fakes but not yet against the real services, and they're uncommitted at the time of writing.
+Both are tested with fakes but have not yet been run against the real services. The owner committed them in `88f5a40`.
+
+Since 2026-12-02 the owner has a Meta app after all. The first live account is connected via **Facebook Login** with a pasted Graph API Explorer token; the app's Unified Login dashboard offers no Instagram app secret. See API_NOTES "Verified 2026-12-03".
 
 ## Commands
 
-The build needs **JDK 21+**, but this machine's default `JAVA_HOME` is JDK 17. Set `JAVA_HOME` before running Maven (Git Bash: `export JAVA_HOME="/c/Program Files/Java/jdk-21"`). The enforcer plugin fails fast otherwise. Always use the wrapper.
+The build needs **JDK 21+**. This machine's system `JAVA_HOME` is `C:\Program Files\Java\jdk-21`, so no setup is needed. The enforcer plugin fails fast on an older JDK. Always use the wrapper (`.\mvnw.cmd` in PowerShell). There is no separate lint step; `npm run build` type-checks the frontend.
 
 ```
 ./mvnw verify                                        # build + all tests
 ./mvnw -pl core test -Dtest=SyncServiceTest          # one class (append #method for one method)
 ./mvnw -pl app-web -am test -Dtest=PageLensWebApplicationTest -Dsurefire.failIfNoSpecifiedTests=false
 java -jar app-web/target/pagelens-web.jar            # dashboard + API on http://127.0.0.1:8080
+scripts/pagelens-mcp.cmd (or .sh)                    # stdio MCP server (app-mcp/target/pagelens-mcp.jar); honours PAGELENS_JAVA
 
 cd frontend && npm run dev                           # Vite on :5173, proxies /api, /auth, /actuator to :8080
 cd frontend && npm run build                         # type-check, then build into app-web/src/main/resources/static
@@ -52,7 +55,7 @@ Spring Boot 4.1 (Jackson 3 = `tools.jackson.*`, modular starters such as `spring
   - `instagram`: transport (`GraphApiClient`, JDK HttpClient) → typed reads (`InstagramApi`) → OAuth (`MetaOAuthClient`).
   - `auth`: `TokenService` (encrypt, refresh, expiry check) and `AccountConnectionService`.
   - `sync`: `SyncService` and `SyncScheduler`.
-  - `repo`: `JdbcClient` repositories with explicit SQL, returning records. There is **no JPA**.
+  - `repo`: `JdbcClient` repositories with explicit SQL, returning records. There is **no JPA** (owner confirmed 2026-12-03; reasons in `docs/ARCHITECTURE.md`).
   - `crypto`: `TokenCipher`.
   - `analysis`: `AnalysisService` loads local data, and `Analytics` holds the pure aggregation rules. Add new analysis rules there and unit-test them without a database. Shared by REST and MCP.
   - `backup`: `BackupService` (pg_dump of the `pagelens` schema; connection from the live Hikari pool, password via `PGPASSWORD` only) and `BackupScheduler`. `alerts/AlertService` computes alerts from local state. `export/ExportService` writes CSV/JSON. `auth/AccountPurgeService` purges an account's data but keeps it connected.

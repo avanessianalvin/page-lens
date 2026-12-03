@@ -13,6 +13,7 @@ import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -77,6 +78,22 @@ class PageLensWebApplicationTest {
         jdbc.sql("DELETE FROM ig_account").update();
         jdbc.sql("DELETE FROM api_call_log").update();
         jdbc.sql("DELETE FROM sync_run").update();
+    }
+
+    /**
+     * Some endpoints (OAuth callback, sync-all) start a sync in the background and return at once.
+     * Wait for those runs to finish, so they don't outlive their test and write rows for an account
+     * the next test's {@link #reset()} has already deleted (or call the fake API after it closed).
+     * Only 'ui' runs are awaited: a test may insert a fake RUNNING row with another trigger.
+     */
+    @AfterEach
+    void awaitBackgroundSyncs() throws InterruptedException {
+        Instant deadline = Instant.now().plusSeconds(30);
+        while (jdbc.sql("SELECT count(*) FROM sync_run WHERE status = 'RUNNING' AND triggered_by = 'ui'")
+                .query(Long.class).single() > 0) {
+            assertThat(Instant.now()).as("background sync still RUNNING after 30 s").isBefore(deadline);
+            Thread.sleep(50);
+        }
     }
 
     // ------------------------------------------------------------------------------------------ security

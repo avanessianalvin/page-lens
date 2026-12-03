@@ -190,7 +190,7 @@ public class MediaRepository {
         String order = " ORDER BY " + sortExpr + (q.ascending() ? " ASC" : " DESC") + " NULLS LAST, m.posted_at DESC";
 
         long total = bind(jdbc.sql("SELECT count(*) FROM media m" + where), params).query(Long.class).single();
-        params.put("limit", Math.min(Math.max(q.limit(), 1), 500));
+        params.put("limit", Math.clamp(q.limit(), 1, 500));
         params.put("offset", Math.max(q.offset(), 0));
         List<Post> items = bind(jdbc.sql(POST_SELECT + where + order + " LIMIT :limit OFFSET :offset"), params)
                 .query(MediaRepository::post).list();
