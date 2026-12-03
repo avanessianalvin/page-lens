@@ -42,6 +42,14 @@ public final class IgModels {
         }
     }
 
+    /**
+     * Fresh download links for one post (they are signed and expire). For a carousel, {@code children} holds
+     * the items in order; otherwise it is empty. {@code mediaUrl} is null when Meta withholds it (copyright).
+     */
+    public record MediaLinks(String id, String mediaType, String mediaUrl, String thumbnailUrl,
+                             List<MediaLinks> children) {
+    }
+
     public record IgComment(String id, String text, Instant timestamp, String username, Long likeCount,
                             Boolean hidden, List<IgComment> replies) {
     }

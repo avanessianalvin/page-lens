@@ -34,6 +34,7 @@ import com.pagelens.core.instagram.IgModels.Insights;
 import com.pagelens.core.instagram.InstagramApi;
 import com.pagelens.core.instagram.LoginType;
 import com.pagelens.core.logging.CorrelationId;
+import com.pagelens.core.media.MediaCacheService;
 import com.pagelens.core.repo.AccountRepository;
 import com.pagelens.core.repo.AccountRepository.Account;
 import com.pagelens.core.repo.AudienceRepository;
@@ -94,6 +95,7 @@ public class SyncService {
     private final TaskExecutor executor;
     private final Clock clock;
     private final WindsorSync windsor;
+    private final MediaCacheService mediaCache;
 
     /** Accounts whose /stories edge was refused (e.g. Instagram Login); not retried until restart. */
     private final Set<Long> storiesUnsupported = ConcurrentHashMap.newKeySet();
@@ -103,7 +105,7 @@ public class SyncService {
                        SyncRunRepository runs, TokenService tokens, InstagramApi api, MetricCatalog catalog,
                        SyncProperties props, GraphJson json, TransactionTemplate tx,
                        @Qualifier("applicationTaskExecutor") TaskExecutor executor, Clock clock,
-                       WindsorSync windsor) {
+                       WindsorSync windsor, MediaCacheService mediaCache) {
         this.accounts = accounts;
         this.media = media;
         this.insights = insights;
@@ -120,6 +122,7 @@ public class SyncService {
         this.executor = executor;
         this.clock = clock;
         this.windsor = windsor;
+        this.mediaCache = mediaCache;
     }
 
     /** Starts a run in the background (UI "Sync now", MCP sync_now). Returns the sync_run id immediately. */
@@ -310,7 +313,25 @@ public class SyncService {
             }
         }
 
-        run.step("audience", () -> syncAudience(run, now, today));
+        if (!run.step("audience", () -> syncAudience(run, now, today))) {
+            return;
+        }
+        cacheMedia(run, false);
+    }
+
+    /** Last step: metrics first, so a rate limit hits the optional media downloads, not the insights. */
+    private void cacheMedia(Run run, boolean storiesOnly) {
+        if (!mediaCache.enabled()) {
+            return;
+        }
+        run.step("media-cache", () -> {
+            MediaCacheService.Outcome o = mediaCache.cacheAccount(run.ref, run.account.id(), storiesOnly);
+            run.items += o.cached();
+            o.warnings().forEach(w -> log.warn("Media cache for @{}: {}", run.account.username(), w));
+            if (!o.errors().isEmpty()) {
+                throw new IllegalStateException(o.errors().size() + " problem(s): " + String.join("; ", o.errors()));
+            }
+        });
     }
 
     private void syncProfile(Run run, LocalDate today) {
@@ -439,6 +460,9 @@ public class SyncService {
                 run.items++;
                 syncMediaInsights(run, new SyncCandidate(mediaId, story.id(), "STORY", true, story.timestamp(), null), now);
             });
+        }
+        if (!live.isEmpty()) {
+            cacheMedia(run, true); // stories vanish after 24 h: cache them while they are live
         }
     }
 

@@ -117,7 +117,7 @@ class PageLensMcpWriteToolsTest {
             }
         }
         assertThat(writes).containsExactlyInAnyOrder("sync_now", "reply_to_comment", "hide_comment", "publish_post");
-        assertThat(tools.size()).isEqualTo(18); // 14 read + 3 writes + get_publish_status
+        assertThat(tools.size()).isEqualTo(19); // 15 read (incl. get_post_media) + 3 writes + get_publish_status
     }
 
     @Test

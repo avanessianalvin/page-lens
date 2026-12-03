@@ -21,6 +21,9 @@ import com.pagelens.core.instagram.ApiUsage;
 import com.pagelens.core.instagram.RateLimitGuard;
 import com.pagelens.core.instagram.SecretMasker;
 import com.pagelens.core.logging.CorrelationId;
+import com.pagelens.core.media.MediaCacheService;
+import com.pagelens.core.repo.MediaAssetRepository;
+import com.pagelens.core.repo.MediaAssetRepository.Asset;
 import com.pagelens.core.repo.AccountRepository;
 import com.pagelens.core.repo.AccountRepository.Account;
 import com.pagelens.core.repo.AudienceRepository;
@@ -38,6 +41,7 @@ import com.pagelens.core.sync.SyncService;
 
 import io.modelcontextprotocol.server.McpServerFeatures.SyncToolSpecification;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
+import io.modelcontextprotocol.spec.McpSchema.ImageContent;
 import io.modelcontextprotocol.spec.McpSchema.Tool;
 import io.modelcontextprotocol.spec.McpSchema.ToolAnnotations;
 
@@ -69,12 +73,17 @@ public class PageLensTools {
     private final MetricCatalog catalog;
     private final McpProperties props;
     private final com.pagelens.core.alerts.AlertService alerts;
+    private final MediaAssetRepository mediaAssets;
+    private final MediaCacheService mediaCache;
 
     public PageLensTools(AnalysisService analysis, AccountRepository accounts, MediaRepository media,
                          InsightRepository insights, CommentRepository comments, AudienceRepository audience,
                          SyncRunRepository runs, TokenService tokens, RateLimitGuard rateLimit, SyncService sync,
                          AuditLogRepository audit, MetricCatalog catalog, McpProperties props,
-                         com.pagelens.core.alerts.AlertService alerts) {
+                         com.pagelens.core.alerts.AlertService alerts,
+                         MediaAssetRepository mediaAssets, MediaCacheService mediaCache) {
+        this.mediaAssets = mediaAssets;
+        this.mediaCache = mediaCache;
         this.analysis = analysis;
         this.accounts = accounts;
         this.media = media;
@@ -134,6 +143,22 @@ public class PageLensTools {
                 new ToolArgs.Schema().prop("post_id", "integer", "PageLens post id from list_posts.").required("post_id")
                         .prop("limit", "integer", "Max top-level comments (default 50, max 200)."),
                 this::postComments));
+
+        tools.add(tool("get_post_media", "Post images and video frames",
+                "Shows what a post looks like: the photo, a video's cover and frames taken at its scene changes (the "
+                        + "first frame is the hook), or each carousel item. Use it to relate visual features to the "
+                        + "metrics, e.g. compare the top 3 and bottom 3 posts. Images come from PageLens's local cache "
+                        + "(the latest posts, filled by syncs), never from Instagram. Each image costs about 1,500 "
+                        + "tokens of context: look at a few posts, not all of them. list_posts marks cached posts "
+                        + "hasMedia.",
+                new ToolArgs.Schema().prop("post_id", "integer", "PageLens post id from list_posts.").required("post_id")
+                        .enumProp("include", List.of("all", "covers", "frames"),
+                                "all (default): photos, covers and frames; covers: one image per post or carousel "
+                                        + "item; frames: video frames only.")
+                        .prop("item", "integer", "Only this carousel item (0-based).")
+                        .prop("max_images", "integer", "Max images to return (default 5, max 10). Frames are "
+                                + "sampled evenly when there are more."),
+                this::postMedia));
 
         String rankDesc = " by a metric over a period. Posts where Instagram returned no value for the metric are "
                 + "excluded and counted in excludedNoData. engagement_rate = interactions / reach.";
@@ -288,7 +313,80 @@ public class PageLensTools {
         var history = insights.history(id);
         m.put("snapshotCount", history.size());
         m.put("history", McpViews.downsample(history, 20).stream().map(v::snapshot).toList());
+        if (p.coverAssetId() != null) {
+            m.put("hasMedia", true);
+        }
         return m;
+    }
+
+    /** Cached images of a post as MCP image content, after a short text index of what each image is. */
+    private Object postMedia(ToolArgs a) {
+        long id = a.requiredLong("post_id");
+        Post p = media.findPost(id).orElseThrow(() -> new IllegalArgumentException("No post with id " + id));
+        String include = a.str("include") == null ? "all" : a.str("include").toLowerCase(java.util.Locale.ROOT);
+        if (!List.of("all", "covers", "frames").contains(include)) {
+            throw new IllegalArgumentException("include must be all, covers or frames");
+        }
+        int max = a.integer("max_images", 5, 1, 10);
+        Integer item = a.str("item") == null ? null : a.integer("item", 0, 0, 100);
+
+        List<Asset> all = mediaAssets.forMedia(id).stream()
+                .filter(x -> item == null || item.equals(x.itemIndex()))
+                .filter(x -> switch (include) {
+                    case "covers" -> x.kind() != MediaAssetRepository.Kind.FRAME;
+                    case "frames" -> x.kind() == MediaAssetRepository.Kind.FRAME;
+                    default -> true;
+                })
+                .toList();
+        List<Asset> chosen = McpViews.downsample(all, max);
+
+        McpViews v = views();
+        Map<String, Object> index = new LinkedHashMap<>();
+        index.put("postId", p.id());
+        index.put("type", p.productType());
+        index.put("mediaType", p.mediaType());
+        index.put("postedAt", v.time(p.postedAt()));
+        index.put("caption", McpViews.preview(p.caption()));
+        var cache = mediaAssets.postCache(id);
+        index.put("cacheStatus", cache.status() == null ? "NOT_CACHED" : cache.status());
+        index.put("cacheNote", cache.error());
+        index.put("available", all.size());
+        List<Map<String, Object>> described = new ArrayList<>();
+        List<ImageContent> images = new ArrayList<>();
+        for (Asset x : chosen) {
+            var file = mediaCache.file(x);
+            if (file.isEmpty()) {
+                continue; // row without file (deleted by hand): skip
+            }
+            byte[] bytes;
+            try {
+                bytes = java.nio.file.Files.readAllBytes(file.get());
+            } catch (java.io.IOException e) {
+                log.warn("Could not read cached media {}: {}", x.path(), e.getMessage());
+                continue;
+            }
+            Map<String, Object> d = new LinkedHashMap<>();
+            d.put("image", images.size() + 1);
+            d.put("item", x.itemIndex());
+            d.put("kind", x.kind().name().toLowerCase(java.util.Locale.ROOT));
+            if (x.positionMs() != null) {
+                d.put("at", McpViews.clock(x.positionMs()));
+            }
+            d.put("size", x.width() + "x" + x.height());
+            described.add(d);
+            images.add(new ImageContent(null, java.util.Base64.getEncoder().encodeToString(bytes), "image/jpeg"));
+        }
+        index.put("images", described);
+        if (images.isEmpty()) {
+            index.put("next", cache.status() == null
+                    ? "Not cached yet: the cache holds the latest posts and fills during syncs (sync_now)."
+                    : "No images for this post (see cacheStatus and cacheNote).");
+        } else if (all.size() > images.size()) {
+            index.put("omitted", all.size() - images.size());
+        }
+        CallToolResult.Builder out = CallToolResult.builder().addTextContent(v.toJson(index)).isError(false);
+        images.forEach(out::addContent);
+        return out.build();
     }
 
     private Object postComments(ToolArgs a) {
@@ -500,6 +598,11 @@ public class PageLensTools {
             long started = System.nanoTime();
             try {
                 Object result = handler.apply(new ToolArgs(arguments));
+                if (result instanceof CallToolResult direct) {
+                    log.info("MCP tool {} ok in {} ms ({} content blocks)", name, (System.nanoTime() - started) / 1_000_000,
+                            direct.content().size());
+                    return direct;
+                }
                 String text = views().toJson(result);
                 log.info("MCP tool {} ok in {} ms ({} chars)", name, (System.nanoTime() - started) / 1_000_000, text.length());
                 return CallToolResult.builder().addTextContent(text).isError(false).build();

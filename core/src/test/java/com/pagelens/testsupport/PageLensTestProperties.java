@@ -31,5 +31,9 @@ public final class PageLensTestProperties {
         r.add("pagelens.sync.enabled", () -> "false");
         r.add("pagelens.sync.backfill-days", () -> "3");
         r.add("pagelens.log-dir", () -> "target/test-logs");
+        // Off unless a test turns it on; when on, files come from the fake server.
+        r.add("pagelens.media-cache.enabled", () -> "false");
+        r.add("pagelens.media-cache.dir", () -> "target/test-media");
+        r.add("pagelens.media-cache.allowed-hosts", () -> "127.0.0.1");
     }
 }

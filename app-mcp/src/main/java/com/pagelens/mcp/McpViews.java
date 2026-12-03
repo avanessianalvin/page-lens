@@ -93,6 +93,13 @@ final class McpViews {
         return m;
     }
 
+    /** A position in a video as m:ss.s (e.g. 0:07.5). */
+    static String clock(long ms) {
+        long minutes = ms / 60_000;
+        double seconds = (ms % 60_000) / 1000.0;
+        return String.format(java.util.Locale.ROOT, "%d:%04.1f", minutes, seconds);
+    }
+
     /** Keeps the first, the last and evenly spaced points in between, so long histories stay small. */
     static <T> List<T> downsample(List<T> items, int max) {
         if (items.size() <= max) {
@@ -114,6 +121,9 @@ final class McpViews {
         m.put("postedAt", time(p.postedAt()));
         m.put("caption", preview(p.caption()));
         m.put("permalink", p.permalink());
+        if (p.coverAssetId() != null) {
+            m.put("hasMedia", true); // get_post_media has images for it
+        }
         m.put("likes", p.latest() != null && p.latest().likes() != null ? p.latest().likes() : p.likeCount());
         m.put("comments", p.latest() != null && p.latest().comments() != null ? p.latest().comments() : p.commentsCount());
         if (p.latest() != null) {

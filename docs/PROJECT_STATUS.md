@@ -1,6 +1,6 @@
 # Project status and handoff
 
-The state of PageLens for whoever picks up next (a new session or a person). Read this first, then the documents it links to. Last updated: **2026-12-02**.
+The state of PageLens for whoever picks up next (a new session or a person). Read this first, then the documents it links to. Last updated: **2026-12-03**.
 
 ## Where things stand
 
@@ -8,9 +8,10 @@ The state of PageLens for whoever picks up next (a new session or a person). Rea
 |---|---|
 | Plan phases 0–4 (foundation, read-only core, MCP + analysis, write actions, hardening) | **Done and committed** by the owner (commits `phase 1` … `phase 4`). Details: [CHANGELOG.md](../CHANGELOG.md). |
 | Meta developer app | **Exists since 2026-12-02** (app "Testing01", Unified Login dashboard). How the owner got access despite the Armenia block isn't recorded; see [META_ACCESS.md](META_ACCESS.md) for the background. |
-| First live account | **@kafka.kaffee connected 2026-12-03 via Facebook Login** (Page "Scubert.sian", pasted Graph API Explorer token). The first full sync SUCCEEDED (91 daily rows, 194 Meta calls, all 200). The account is new (0 posts, 0 followers), so all metrics are 0 for now. Findings are in [API_NOTES.md](API_NOTES.md) "Verified 2026-12-03". |
+| First live account | **@kafka.kaffee connected 2026-12-03 via Facebook Login** (Page "Scubert.sian", pasted Graph API Explorer token). The first full sync SUCCEEDED (91 daily rows, 194 Meta calls, all 200). The account had 3 posts by the evening of 2026-12-03 (photo, story, Reel). Findings are in [API_NOTES.md](API_NOTES.md) "Verified 2026-12-03". |
 | Read-only sources: Windsor.ai sync and Meta Business Suite CSV import | **Built, tested, reviewed and committed** by the owner (commits `7e54ab2` and `88f5a40`, 2026-11-07/08). A pre-commit code review on 2026-11-07 found 10 issues; 1–8 are fixed (CHANGELOG lists them), 9–10 are open below. Not yet tried against the real services. |
-| Tests | Last full run 2026-12-02: core 105, app-web 25, app-mcp 11. All passed, none skipped (Docker was up). Line coverage: core 81.9 %, app-web 83.7 %, app-mcp 89.0 % (floor 70 %). |
+| Tests | Last full run 2026-12-03: core 119 (+1 scheduler test since), app-web 26, app-mcp 12. All passed, none skipped (Docker up, `PAGELENS_FFMPEG_DIR` set so the ffmpeg tests ran). Line coverage: core 82.0 %, app-web 84.8 %, app-mcp 89.8 % (floor 70 %). |
+| Media cache (visual analysis) | **Built and verified live 2026-12-03.** Syncs keep local copies of the latest posts' images and video frames. Claude sees them through the MCP tool `get_post_media`; the dashboard shows them on Post detail. First live run: 3 posts CACHED (photo, story, Reel with cover and 4 frames). [MEDIA_CACHE_PLAN.md](MEDIA_CACHE_PLAN.md), CHANGELOG. |
 
 ## Timeline
 
@@ -41,16 +42,17 @@ The state of PageLens for whoever picks up next (a new session or a person). Rea
    - Insights and Pages permissions were added to the app's use cases.
    - @kafka.kaffee was connected to the Page in Business Suite.
    - The `.env` encryption key had to be regenerated: it had held a copy of the dashboard password hash.
+9. **Media cache (2026-12-03).** The owner approved local copies of post images and video frames for Claude (Option A, with scene-change frames). ffmpeg was installed, the feature was built and tested, and it ran live on @kafka.kaffee. While verifying it, a scheduler collision was found and fixed: the 18:00 stories run blocked the 18:00 FULL sync, which used to be skipped.
 
 ## Open items
 
 ### Owner actions
 
 - [x] **Commit** the read-only sources work. Done 2026-11-08 (`88f5a40`). The owner always commits; never commit for them.
-- [ ] **Uncommitted change** (as of 2026-12-02): one line in `core/.../repo/MediaRepository.java` now uses `Math.clamp(q.limit(), 1, 500)` instead of `Math.min(Math.max(...))` for the posts page size. The behaviour is the same. Commit it or discard it.
+- [ ] **Commit** the media cache work (2026-12-03, after `a7bc525`): new `core/.../media/`, `V5__media_cache.sql`, MCP `get_post_media`, `MediaController`, dashboard changes, launch scripts, `.env.example`, `.gitignore`, the scheduler retry fix, tests and docs. `media-cache/` is git-ignored. `.env` stays uncommitted.
 - [ ] **Back up `PAGELENS_ENCRYPTION_KEY`** (regenerated 2026-12-03) somewhere safe, apart from the database. Then delete `.env.bak-before-key` (it holds the old `.env`) and `docs/img.png` (a Graph API Explorer screenshot).
 - [ ] **Reconnect @kafka.kaffee before 2027-02-01.** Facebook Login tokens can't be refreshed silently. Use a new Graph API Explorer token with the same permissions, then Accounts → Paste a token → Facebook Login.
-- [ ] Post something on @kafka.kaffee (or connect an account with posts) so media fields, media insights and comments get checked against real data.
+- [ ] Review the first real metrics of @kafka.kaffee's 3 posts (2026-12-03), and post a **carousel** and a **Reel with music**, so the media cache's carousel and withheld-video paths get checked live.
 - [ ] **Windsor.ai trial** (now optional, since a direct Meta connection works):
   1. Sign up and connect the Instagram account under the "Instagram" source.
   2. Set `WINDSOR_API_KEY` in `.env` and restart app-web.
@@ -70,6 +72,10 @@ The state of PageLens for whoever picks up next (a new session or a person). Rea
 - [ ] Adjust the column aliases in `BusinessSuiteImporter` to a real export.
 - [ ] Work through the rest of API_NOTES' "Still to verify" list. Most of it needs a direct Meta connection.
 
+### Development, planned
+
+- [x] **Local media cache for visual analysis.** Built 2026-12-03 ([MEDIA_CACHE_PLAN.md](MEDIA_CACHE_PLAN.md)). Left out of the plan on purpose: the `visual_analysis` prompt, `hasMedia` on the top/bottom tools, and a dedicated "cache full" alert. Add them if wanted.
+
 ### Development, low priority (from the 2026-11-07 review)
 
 - [ ] Windsor quota: each account's sync fetches every account's rows and filters locally, so calls and quota grow with the number of Windsor accounts. Filter per account in the request (if Windsor supports it) or fetch once per scheduler pass.
@@ -82,6 +88,7 @@ The state of PageLens for whoever picks up next (a new session or a person). Rea
 ## Environment facts (this machine)
 
 - Windows 10. The system `JAVA_HOME` is JDK 21 (`C:\Program Files\Java\jdk-21`), which the build needs. Use `.\mvnw.cmd` in PowerShell. Python isn't installed; perl and PowerShell are.
+- ffmpeg 9.1 (gyan.dev essentials build, checksum verified) is at `C:\ROOT\ffmpeg\bin`, installed 2026-12-03. It's not on PATH. `.env` points to it (`PAGELENS_FFMPEG_DIR=C:/ROOT/ffmpeg/bin`). Run the build with that variable set, or the ffmpeg tests are skipped. winget isn't available on this machine.
 - PostgreSQL 17 runs locally. Docker Desktop is used only by the tests (Testcontainers).
 - `.env` (git-ignored) holds the DB settings, `PAGELENS_WEB_USERNAME` and `PAGELENS_WEB_PASSWORD_HASH`. Since 2026-12-03 it also has `META_APP_ID`/`META_APP_SECRET` and a regenerated `PAGELENS_ENCRYPTION_KEY`. There is no Windsor key yet. A copy of the earlier version is at `%TEMP%\env.backup`.
 - The owner is in Yerevan, Armenia. A proxy app had once left `127.0.0.1:2080` in the Windows proxy settings.

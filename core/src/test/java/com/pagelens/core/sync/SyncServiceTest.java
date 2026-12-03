@@ -208,6 +208,48 @@ class SyncServiceTest {
 
     // ------------------------------------------------------------------------------------------ helpers
 
+    @Autowired
+    com.pagelens.core.auth.TokenService tokenService;
+    @Autowired
+    com.pagelens.core.write.PublishService publishService;
+
+    @Test
+    void scheduledFullSyncWaitsForARunningStoriesJobInsteadOfSkipping() throws Exception {
+        stubInstagramAccount();
+        long id = connectInstagram();
+        long busy = jdbc.sql("INSERT INTO sync_run (account_id, job_type, triggered_by, status) "
+                + "VALUES (:id, 'STORIES', 'scheduler', 'RUNNING') RETURNING id").param("id", id).query(Long.class).single();
+        SyncScheduler scheduler = new SyncScheduler(sync, tokenService, accounts, publishService);
+        scheduler.busyRetryDelay = java.time.Duration.ofMillis(50);
+        scheduler.busyRetries = 100;
+        var account = accounts.findById(id).orElseThrow();
+
+        // STORIES never waits.
+        assertThatThrownBy(() -> scheduler.runWhenFree(account, JobType.STORIES))
+                .isInstanceOf(SyncService.AlreadyRunningException.class);
+
+        // FULL waits until the other run finishes, then runs.
+        Thread finisher = Thread.ofVirtual().start(() -> {
+            try {
+                Thread.sleep(300);
+            } catch (InterruptedException e) {
+                return;
+            }
+            jdbc.sql("UPDATE sync_run SET status = 'SUCCEEDED', finished_at = now() WHERE id = :id").param("id", busy).update();
+        });
+        scheduler.runWhenFree(account, JobType.FULL);
+        finisher.join();
+        assertThat(jdbc.sql("SELECT status FROM sync_run WHERE job_type = 'FULL'").query(String.class).single())
+                .isEqualTo("SUCCEEDED");
+
+        // Gives up after its retries.
+        jdbc.sql("INSERT INTO sync_run (account_id, job_type, triggered_by, status) VALUES (:id, 'FULL', 'ui', 'RUNNING')")
+                .param("id", id).update();
+        scheduler.busyRetries = 2;
+        assertThatThrownBy(() -> scheduler.runWhenFree(account, JobType.FULL))
+                .isInstanceOf(SyncService.AlreadyRunningException.class);
+    }
+
     private long connectInstagram() {
         return connections.connectWithToken(LoginType.INSTAGRAM_LOGIN, "TEST-TOKEN-123").getFirst().id();
     }

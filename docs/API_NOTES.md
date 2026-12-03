@@ -202,6 +202,28 @@ The first real connection: @kafka.kaffee via Facebook Login, Graph API v27.0, ap
   - Audience demographics stored nothing and logged no warning (expected under 100 followers).
   - `account_type` is NULL for this Facebook Login account.
 
+## Verified 2026-12-03: media links for the media cache
+
+Docs read: IG Media (`reference/instagram-media.md`), IG Media children (`instagram-graph-api/reference/ig-media/children.md`), IG User stories. Then tried live on @kafka.kaffee (Facebook Login, v27.0) with one photo, one story and one Reel.
+
+- **Fields:**
+  - `media_type` is `CAROUSEL_ALBUM`, `IMAGE` or `VIDEO`; Reels are `VIDEO` with `media_product_type` `REELS`.
+  - `thumbnail_url` is "only available on VIDEO media".
+- **`media_url` can be omitted:**
+  - for any video with copyrighted or licensed audio (including Instagram library audio), or flagged for copyright, even for the owner
+  - for Reels whose owner turned off downloads, but only on endpoints reading *other* users' media
+  - not for images or carousel containers, though a carousel's video children can be affected
+  - Meta's advice: treat it as optional and fall back to `thumbnail_url` or `permalink`. PageLens keeps the cover and marks the post PARTIAL ("withheld by Meta").
+- **`children`** is a public edge, "returned through field expansion". The children page doesn't list child fields; `permalink` can't be used on children.
+  - PageLens requests `GET /{media-id}?fields=id,media_type,media_url,thumbnail_url,children{id,media_type,media_url,thumbnail_url}`, and retries without `children` if rejected.
+  - **Not yet tried on a real carousel**: the account has none.
+- **Live results:**
+  - The single-media call returned 200 for the photo, the story and the Reel, during both a FULL and a STORIES run.
+  - The Reel's `media_url` was a downloadable MP4. ffmpeg read it; it found no scene cut in this clip, so the fallback produced 4 evenly spaced frames.
+  - The covers and images came from `*.cdninstagram.com` / `*.fbcdn.net`, and none redirected elsewhere.
+  - A story's insights returned 400 ("not enough data"-type), but its links were fine.
+- **The docs say nothing about how long CDN links stay valid, or about caching media.** PageLens fetches fresh links just before each download.
+
 ## Still to verify (needs a live account)
 
 - [ ] **Windsor:** each field group (profile, daily, daily totals, media, comments, stories, audience) works with a real key; `date` on daily rows is the metric day; the API works on the free plan.
@@ -212,7 +234,9 @@ The first real connection: @kafka.kaffee via Facebook Login, Graph API v27.0, ap
 - [ ] Whether Instagram Login supports resumable (local file) upload. Its Upload Media page was missing; PageLens allows local upload only for Facebook Login.
 
 - [ ] Whether Instagram Login and Facebook Login accept `http://localhost:8080/auth/callback`. Fallback: paste a dashboard-generated token. (Still open: the first account, 2026-12-03, was connected with a pasted Graph API Explorer token.)
-- [ ] Media fields, media insights and comments on real posts. The first live account has no posts yet.
+- [ ] Media fields, media insights and comments on real posts. The first live account has had 3 posts since 2026-12-03 (photo, story, Reel); the metrics themselves are still to be reviewed.
+- [ ] `children{…}` field expansion on a real carousel (media cache).
+- [ ] What `media_url` looks like for a Reel with copyrighted music (expect: omitted, cover only).
 - [ ] `media_product_type` and `caption` availability with Instagram Login.
 - [ ] IG Comment fields `like_count`, `hidden`.
 - [ ] `/stories` with Instagram Login.

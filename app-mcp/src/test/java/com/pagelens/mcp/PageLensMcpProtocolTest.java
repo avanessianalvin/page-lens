@@ -71,6 +71,10 @@ class PageLensMcpProtocolTest {
     SyncService sync;
     @Autowired
     JdbcClient jdbc;
+    @Autowired
+    com.pagelens.core.repo.MediaAssetRepository mediaAssets;
+    @Autowired
+    com.pagelens.core.media.MediaCacheService mediaCache;
 
     PrintStream toServer;
     BufferedReader fromServer;
@@ -124,7 +128,7 @@ class PageLensMcpProtocolTest {
         assertThat(names).containsExactlyInAnyOrder("list_accounts", "get_account_overview", "list_posts",
                 "get_post_details", "get_post_comments", "get_top_posts", "get_bottom_posts", "compare_formats",
                 "get_best_posting_times", "get_audience_breakdown", "get_follower_growth", "get_caption_stats",
-                "get_sync_status", "sync_now");
+                "get_sync_status", "get_post_media", "sync_now");
     }
 
     @Test
@@ -205,6 +209,52 @@ class PageLensMcpProtocolTest {
                 .query(String.class).single()).isEqualTo("mcp");
         assertThat(jdbc.sql("SELECT actor || ':' || action FROM audit_log WHERE action = 'sync.start'")
                 .query(String.class).single()).isEqualTo("mcp:sync.start");
+    }
+
+    @Test
+    void postMediaReturnsCachedImagesAsImageContent() throws Exception {
+        long postId = jdbc.sql("SELECT id FROM media WHERE ig_media_id = '18000000000000003'").query(Long.class).single();
+        JsonNode none = callTool("get_post_media", "{\"post_id\":" + postId + "}");
+        assertThat(none.path("cacheStatus").asString()).isEqualTo("NOT_CACHED");
+        assertThat(none.path("next").asString()).contains("sync");
+
+        // Put a cover and three frames in the cache, as the sync step would.
+        String dir = accountId + "/18000000000000003";
+        java.nio.file.Path folder = java.nio.file.Files.createDirectories(mediaCache.root().resolve(dir));
+        java.util.List<com.pagelens.core.repo.MediaAssetRepository.NewAsset> rows = new java.util.ArrayList<>();
+        byte[] jpg = com.pagelens.testsupport.TestMedia.image(90, 160, java.awt.Color.RED, "jpg");
+        for (int i = -1; i < 3; i++) {
+            String name = i < 0 ? "cover.jpg" : "frame-" + i + ".jpg";
+            java.nio.file.Files.write(folder.resolve(name), jpg);
+            rows.add(new com.pagelens.core.repo.MediaAssetRepository.NewAsset(
+                    i < 0 ? com.pagelens.core.repo.MediaAssetRepository.Kind.COVER : com.pagelens.core.repo.MediaAssetRepository.Kind.FRAME,
+                    null, i < 0 ? null : i, i < 0 ? null : i * 7500L, dir + "/" + name, 90, 160, jpg.length, "x".repeat(64)));
+        }
+        mediaAssets.replaceAll(postId, rows, java.time.Instant.now());
+        mediaAssets.markResult(postId, com.pagelens.core.repo.MediaAssetRepository.CacheStatus.CACHED, null, java.time.Instant.now());
+        int callsBefore = fake.requests().size();
+
+        JsonNode result = request("tools/call", "{\"name\":\"get_post_media\",\"arguments\":{\"post_id\":" + postId
+                + ",\"max_images\":3}}").path("result");
+
+        assertThat(result.path("isError").asBoolean()).isFalse();
+        JsonNode content = result.path("content");
+        assertThat(content.size()).isEqualTo(4); // the index, then 3 images
+        JsonNode index = JSON.readTree(content.path(0).path("text").asString());
+        assertThat(index.path("cacheStatus").asString()).isEqualTo("CACHED");
+        assertThat(index.path("available").asInt()).isEqualTo(4);
+        assertThat(index.path("omitted").asInt()).isEqualTo(1);
+        assertThat(index.path("images").path(0).path("kind").asString()).isEqualTo("cover");
+        assertThat(index.path("images").path(2).path("at").asString()).isEqualTo("0:15.0"); // first, middle, last kept
+        assertThat(content.path(1).path("type").asString()).isEqualTo("image");
+        assertThat(content.path(1).path("mimeType").asString()).isEqualTo("image/jpeg");
+        assertThat(java.util.Base64.getDecoder().decode(content.path(1).path("data").asString())).isEqualTo(jpg);
+
+        JsonNode frames = request("tools/call", "{\"name\":\"get_post_media\",\"arguments\":{\"post_id\":" + postId
+                + ",\"include\":\"frames\"}}").path("result");
+        assertThat(frames.path("content").size()).isEqualTo(4); // index + 3 frames, no cover
+        assertThat(callTool("list_posts", "{\"type\":\"REELS\"}").path("posts").path(0).path("hasMedia").asBoolean()).isTrue();
+        assertThat(fake.requests()).hasSize(callsBefore); // never calls Instagram
     }
 
     @Test

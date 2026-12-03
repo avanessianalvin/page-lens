@@ -23,6 +23,13 @@ public class SyncScheduler {
 
     private static final Logger log = LoggerFactory.getLogger(SyncScheduler.class);
 
+    /**
+     * A scheduled FULL that finds another run in progress (usually the stories job, which fires at the same
+     * minute) waits and retries, instead of skipping until the next schedule. Package-private for tests.
+     */
+    java.time.Duration busyRetryDelay = java.time.Duration.ofSeconds(30);
+    int busyRetries = 40; // 20 minutes
+
     private final SyncService sync;
     private final TokenService tokens;
     private final AccountRepository accounts;
@@ -66,15 +73,37 @@ public class SyncScheduler {
         }
     }
 
+    /** Runs the job; a FULL retries while another run holds the account. */
+    void runWhenFree(Account a, JobType job) throws InterruptedException {
+        int attempts = job == JobType.FULL ? busyRetries : 0;
+        for (int i = 0; ; i++) {
+            try {
+                sync.run(a.id(), job, Trigger.SCHEDULER);
+                return;
+            } catch (SyncService.AlreadyRunningException e) {
+                if (i >= attempts) {
+                    throw e;
+                }
+                if (i == 0) {
+                    log.info("Scheduled {} for @{} waits: {}", job, a.username(), e.getMessage());
+                }
+                Thread.sleep(busyRetryDelay.toMillis());
+            }
+        }
+    }
+
     private void runForActiveAccounts(JobType job) {
         for (Account a : accounts.findActive()) {
             if (a.loginType() == com.pagelens.core.instagram.LoginType.IMPORT) {
                 continue; // CSV-only account: nothing to fetch
             }
             try {
-                sync.run(a.id(), job, Trigger.SCHEDULER);
+                runWhenFree(a, job);
             } catch (SyncService.AlreadyRunningException e) {
                 log.info("Skipping scheduled {} for @{}: {}", job, a.username(), e.getMessage());
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return;
             } catch (RuntimeException e) {
                 log.error("Scheduled {} for @{} failed", job, a.username(), e);
             }

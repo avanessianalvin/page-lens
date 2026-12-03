@@ -58,6 +58,10 @@ Spring Boot 4.1 (Jackson 3 = `tools.jackson.*`, modular starters such as `spring
   - `repo`: `JdbcClient` repositories with explicit SQL, returning records. There is **no JPA** (owner confirmed 2026-12-03; reasons in `docs/ARCHITECTURE.md`).
   - `crypto`: `TokenCipher`.
   - `analysis`: `AnalysisService` loads local data, and `Analytics` holds the pure aggregation rules. Add new analysis rules there and unit-test them without a database. Shared by REST and MCP.
+  - `media`: the local media cache (docs/MEDIA_CACHE_PLAN.md).
+    - `MediaCacheService` is the last sync step: one Graph call per post (`InstagramApi.mediaLinks`, carousel items included), then `CdnDownloader` (Meta CDN host allowlist, size cap; log host and path only, never the signed query), `ImageResizer` (ImageIO, JPEG ≤ 1568 px) and `FrameExtractor` (ffmpeg as an external process: first frame + one per scene change). Videos aren't kept.
+    - Files live under `pagelens.media-cache.dir`; metadata in `media_asset`; per-post state in `media.cache_status`.
+    - `MediaCacheSettings` merges yml defaults with owner overrides from `app_setting` (`AppSettingRepository`), read fresh on each use, so both processes see changes without a restart.
   - `backup`: `BackupService` (pg_dump of the `pagelens` schema; connection from the live Hikari pool, password via `PGPASSWORD` only) and `BackupScheduler`. `alerts/AlertService` computes alerts from local state. `export/ExportService` writes CSV/JSON. `auth/AccountPurgeService` purges an account's data but keeps it connected.
   - `windsor`: read-only fallback source. `WindsorClient` (Windsor.ai connector API, key masked) → `WindsorMapper` (pure mapping to the Graph models) → `WindsorSync`, which `SyncService` calls for `WINDSOR` accounts. `WindsorAccounts` adds accounts. `importer/BusinessSuiteImporter` loads Meta Business Suite CSV exports into `IMPORT` accounts. Both login types are read-only (`LoginType.direct()` is false): write actions and `TokenService.ref` refuse them. See docs/META_ACCESS.md.
   - `write`: every Instagram write goes through here.
@@ -67,7 +71,7 @@ Spring Boot 4.1 (Jackson 3 = `tools.jackson.*`, modular starters such as `spring
     - The raw write calls are in `instagram/InstagramWriteApi`. They use `GraphApiClient.postWrite`, `deleteWrite` and `uploadFile`, which **send exactly once and never retry**.
 - `app-web`: REST API (`com.pagelens.web.api`, under `/api`), Spring Security, the OAuth callback (`/auth/callback`), `SpaController` serving `static/index.html` for client routes, and `@EnableScheduling`. **Only app-web runs scheduled syncs.**
 - `app-mcp`: stdio MCP server named `pagelens` (official MCP Java SDK 2.1.0, Jackson 3 binding).
-  - `PageLensTools` defines all tools: JSON-Schema inputs via `ToolArgs.Schema`, compact output via `McpViews` (no nulls, owner-zone times).
+  - `PageLensTools` defines all tools: JSON-Schema inputs via `ToolArgs.Schema`, compact output via `McpViews` (no nulls, owner-zone times). A handler may return a `CallToolResult` directly: `get_post_media` does, to send `ImageContent`.
   - `PageLensResources` holds the glossary resource (`src/main/resources/mcp/metric-glossary.md`) and prompts.
   - `PageLensMcpServer` builds the server on any streams; tests use pipes.
   - `StdioRunner` serves the real fd 0/1 and blocks until the client disconnects.

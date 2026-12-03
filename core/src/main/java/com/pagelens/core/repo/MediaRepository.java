@@ -21,10 +21,11 @@ import com.pagelens.core.instagram.IgModels.IgMedia;
 @Repository
 public class MediaRepository {
 
-    /** Media row plus its latest insight snapshot (nullable). */
+    /** Media row plus its latest insight snapshot (nullable) and its local cover image (media cache; nullable). */
     public record Post(long id, long accountId, String igMediaId, String mediaType, String productType, String caption,
                        String permalink, String thumbnailUrl, String mediaUrl, Instant postedAt, boolean story,
-                       Long likeCount, Long commentsCount, Instant lastInsightsAt, InsightRepository.Snapshot latest) {
+                       Long likeCount, Long commentsCount, Instant lastInsightsAt, InsightRepository.Snapshot latest,
+                       Long coverAssetId) {
     }
 
     /** What the sync engine needs to decide what to refresh. */
@@ -50,6 +51,9 @@ public class MediaRepository {
             SELECT m.id, m.account_id, m.ig_media_id, m.media_type, m.media_product_type, m.caption, m.permalink,
                    m.thumbnail_url, m.media_url, m.posted_at, m.is_story, m.like_count, m.comments_count,
                    m.last_insights_at,
+                   (SELECT a.id FROM media_asset a WHERE a.media_id = m.id
+                    ORDER BY COALESCE(a.item_index, -1), CASE a.kind WHEN 'FRAME' THEN 1 ELSE 0 END,
+                             COALESCE(a.frame_index, -1) LIMIT 1) AS cover_asset_id,
                    s.id AS s_id, s.captured_at AS s_captured_at, s.reach AS s_reach, s.views AS s_views,
                    s.likes AS s_likes, s.comments AS s_comments, s.shares AS s_shares, s.saves AS s_saves,
                    s.follows AS s_follows, s.total_interactions AS s_total_interactions,
@@ -235,6 +239,6 @@ public class MediaRepository {
                 rs.getString("media_type"), rs.getString("media_product_type"), rs.getString("caption"),
                 rs.getString("permalink"), rs.getString("thumbnail_url"), rs.getString("media_url"),
                 instant(rs, "posted_at"), rs.getBoolean("is_story"), lng(rs, "like_count"),
-                lng(rs, "comments_count"), instant(rs, "last_insights_at"), latest);
+                lng(rs, "comments_count"), instant(rs, "last_insights_at"), latest, lng(rs, "cover_asset_id"));
     }
 }

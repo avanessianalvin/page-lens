@@ -121,3 +121,31 @@ pagelens:
     token-warning-days: 7
     # Refresh Instagram Login tokens once they are older than this (must be >= 1 day per Meta).
     token-refresh-after-days: 7
+
+  # Local copies of post images and video frames, so Claude can look at them (MCP get_post_media) and the
+  # dashboard's thumbnails don't break when Meta's links expire. docs/MEDIA_CACHE_PLAN.md.
+  # Values marked (setting) are defaults; the dashboard's Settings page can override them.
+  media-cache:
+    enabled: ${PAGELENS_MEDIA_CACHE_ENABLED:true}
+    dir: ${PAGELENS_MEDIA_DIR:media-cache}
+    max-gb: ${PAGELENS_MEDIA_MAX_GB:5}
+    # (setting) Cache the latest N posts per account. Stories are always cached.
+    last: ${PAGELENS_MEDIA_CACHE_LAST:50}
+    # Posts cached per sync run (one Graph call each, for fresh links), to protect the rate budget.
+    batch: ${PAGELENS_MEDIA_CACHE_BATCH:20}
+    max-attempts: 3
+    # (setting) Video frames: the first frame, plus one per scene change (ffmpeg scene score above the threshold),
+    # at least min-gap apart, at most max-frames. A video without cuts gets fallback-frames evenly spaced frames.
+    scene-threshold: 0.3
+    min-gap: 1s
+    max-frames: 10
+    fallback-frames: 3
+    # Longest side of stored images and frames (Claude's recommended maximum).
+    max-px: 1568
+    # Folder holding ffmpeg(.exe) and ffprobe(.exe); empty = PATH. Without ffmpeg, videos keep their cover only.
+    ffmpeg-dir: ${PAGELENS_FFMPEG_DIR:}
+    ffmpeg-timeout: 120s
+    download-timeout: 120s
+    max-file-mb: 200
+    # Downloads are only accepted from these host suffixes (Meta's CDNs).
+    allowed-hosts: cdninstagram.com,fbcdn.net

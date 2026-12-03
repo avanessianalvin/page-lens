@@ -2,6 +2,48 @@
 
 ## [Unreleased]
 
+### Local media cache for visual analysis (owner-approved, 2026-12-03)
+
+Claude can now see what was posted, as well as the numbers. Plan and owner decisions: `docs/MEDIA_CACHE_PLAN.md`.
+
+- **New sync step `media-cache`.** It runs last in a FULL sync, so a rate limit hits it rather than the insights, and in the stories job while stories are live.
+  - For each pending post it makes **one Graph call** for fresh links: `GET /{media-id}?fields=…,children{…}`, which includes carousel items.
+  - It then downloads the files from Meta's CDN. CDN downloads don't count against the rate budget.
+  - Scope: the latest *N* posts per account (default 50) plus stories, 20 posts per run, 3 attempts per post.
+- **What's stored**, under `PAGELENS_MEDIA_DIR` (default `media-cache/`, git-ignored, capped at `PAGELENS_MEDIA_MAX_GB`, default 5):
+  - photos resized to a 1568 px longest side (JPEG, via ImageIO)
+  - each video's cover
+  - **video frames**: the first frame, plus one per scene change (ffmpeg's scene score). Frames are at least `min-gap` apart, at most `max-frames`, and a video with no cuts gets evenly spaced frames instead.
+  - every carousel item
+  - Videos themselves are not kept. Metadata goes in the new table `media_asset`, and the cache state in new columns on `media` (`cache_status` CACHED/PARTIAL/UNAVAILABLE/FAILED, `cache_error`, `cache_attempts`, `cached_at`). Migration `V5__media_cache.sql`.
+- **ffmpeg** runs as an external program: `PAGELENS_FFMPEG_DIR`, else PATH, with an argument list (no shell) and a timeout. Without ffmpeg, videos keep their cover only (PARTIAL, one warning per run).
+- **Safety:**
+  - Downloads only from `*.cdninstagram.com` / `*.fbcdn.net`, redirects included.
+  - Files are capped at 200 MB each.
+  - Only host and path are logged; the signed query string is never logged.
+  - Paths are confined to the cache folder.
+  - Purge and disconnect delete the account's files.
+- **MCP:**
+  - New read tool **`get_post_media`** returns a post's cached images as MCP image content, after a short text index (cover, item, "frame at 0:07.5"). Options: `include` (all/covers/frames), `item`, `max_images` (default 5, max 10; frames are sampled evenly).
+  - It never calls Instagram.
+  - `list_posts` and `get_post_details` mark cached posts `hasMedia`.
+  - Read tools: 15.
+- **Dashboard and REST:**
+  - Thumbnails come from the local copy when there is one, so they no longer break when Meta's links expire.
+  - Post detail has an "Images and frames" strip.
+  - Settings has a "Media cache" panel: disk use, post counts by status, ffmpeg path, "Retry failed", and the editable settings (latest posts, scene threshold, minimum gap, maximum frames, fallback frames).
+  - Those settings are stored in the new `app_setting` table, apply from the next sync in every process, and are audited.
+  - `Post` has a new `coverAssetId`.
+  - Endpoints: `GET /api/posts/{id}/media`, `GET /api/media-assets/{id}`, `GET /api/media-cache`, `PUT /api/media-cache/settings`, `POST /api/media-cache/retry-failed`.
+- The MCP launch scripts set `PAGELENS_MEDIA_DIR` to the project's `media-cache/`, so app-web and app-mcp share one folder wherever Claude starts the server.
+- **Scheduler fix:** the FULL (06:00, 18:00) and stories (every 3 h) schedules fire in the same minute. A FULL that found the stories run holding the account used to be skipped until the next schedule. It now waits and retries for up to 20 minutes. Stories runs still skip.
+- **Tests:**
+  - `MediaCacheServiceTest` (fake CDN; photos, carousels, frames, withheld video, deleted post, expired link, foreign host, retry limit, purge, settings, step order)
+  - `FrameExtractorTest`: real ffmpeg, skipped when it isn't installed (set `PAGELENS_FFMPEG_DIR`)
+  - `MediaCacheUnitTest`
+  - the MCP `get_post_media` protocol test, web endpoint tests, and the scheduler retry test
+- **Verified live 2026-12-03** on @kafka.kaffee (photo, story, Reel): see API_NOTES.
+
 ### Tests
 
 - `PageLensWebApplicationTest` now waits after each test for background (`ui`) sync runs to finish (`@AfterEach awaitBackgroundSyncs`, 30 s limit). The OAuth callback and sync-all tests start async syncs that used to outlive their test. The next test's cleanup then deleted the account, which logged about 90 foreign-key errors (`api_call_log`, `media`), and `ConnectException`s once the fake API had closed. The tests passed either way; the log is now clean of them.

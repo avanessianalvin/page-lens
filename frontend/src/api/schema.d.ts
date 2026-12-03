@@ -4,6 +4,22 @@
  */
 
 export interface paths {
+    "/api/media-cache/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["updateSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sources/windsor/accounts": {
         parameters: {
             query?: never;
@@ -78,6 +94,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["upload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/media-cache/retry-failed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["retryFailed"];
         delete?: never;
         options?: never;
         head?: never;
@@ -356,6 +388,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/posts/{id}/media": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["postMedia"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/posts/{id}/comments": {
         parameters: {
             query?: never;
@@ -364,6 +412,38 @@ export interface paths {
             cookie?: never;
         };
         get: operations["comments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/media-cache": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["mediaCache"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/media-assets/{assetId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["file"];
         put?: never;
         post?: never;
         delete?: never;
@@ -712,6 +792,18 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        Values: {
+            /** Format: int32 */
+            last?: number;
+            /** Format: double */
+            sceneThreshold?: number;
+            /** Format: int64 */
+            minGapMs?: number;
+            /** Format: int32 */
+            maxFrames?: number;
+            /** Format: int32 */
+            fallbackFrames?: number;
+        };
         Found: {
             /** Format: int64 */
             accountId?: number;
@@ -951,6 +1043,8 @@ export interface components {
             /** Format: date-time */
             lastInsightsAt?: string;
             latest?: components["schemas"]["Snapshot"];
+            /** Format: int64 */
+            coverAssetId?: number;
         };
         PostDetail: {
             post?: components["schemas"]["Post"];
@@ -982,6 +1076,28 @@ export interface components {
             avgWatchTimeMs?: number;
             extraMetrics?: string;
         };
+        AssetView: {
+            /** Format: int64 */
+            id?: number;
+            kind?: string;
+            /** Format: int32 */
+            itemIndex?: number;
+            /** Format: int32 */
+            frameIndex?: number;
+            /** Format: int64 */
+            positionMs?: number;
+            /** Format: int32 */
+            width?: number;
+            /** Format: int32 */
+            height?: number;
+        };
+        PostMedia: {
+            status?: string;
+            note?: string;
+            /** Format: date-time */
+            cachedAt?: string;
+            assets?: components["schemas"]["AssetView"][];
+        };
         Comment: {
             /** Format: int64 */
             id?: number;
@@ -994,6 +1110,26 @@ export interface components {
             postedAt?: string;
             hidden?: boolean;
             replies?: components["schemas"]["Comment"][];
+        };
+        MediaCacheView: {
+            stats?: components["schemas"]["Stats"];
+            settings?: components["schemas"]["Values"];
+            defaults?: components["schemas"]["Values"];
+        };
+        Stats: {
+            dir?: string;
+            /** Format: int64 */
+            bytes?: number;
+            /** Format: int64 */
+            maxBytes?: number;
+            /** Format: int64 */
+            files?: number;
+            posts?: {
+                [key: string]: number;
+            };
+            ffmpegAvailable?: boolean;
+            ffmpegPath?: string;
+            enabled?: boolean;
         };
         AuditEntry: {
             /** Format: int64 */
@@ -1299,6 +1435,30 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    updateSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Values"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["Values"];
+                };
+            };
+        };
+    };
     discoverWindsor: {
         parameters: {
             query?: never;
@@ -1440,6 +1600,28 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["Upload"];
+                };
+            };
+        };
+    };
+    retryFailed: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": {
+                        [key: string]: number;
+                    };
                 };
             };
         };
@@ -1849,6 +2031,28 @@ export interface operations {
             };
         };
     };
+    postMedia: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PostMedia"];
+                };
+            };
+        };
+    };
     comments: {
         parameters: {
             query?: {
@@ -1869,6 +2073,48 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["Comment"][];
+                };
+            };
+        };
+    };
+    mediaCache: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["MediaCacheView"];
+                };
+            };
+        };
+    };
+    file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assetId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
                 };
             };
         };

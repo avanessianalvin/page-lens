@@ -10,11 +10,13 @@ import { api, call, type Schemas } from '@/api/client'
 import CommentThreads from '@/components/CommentThreads.vue'
 import SnapshotChart from '@/components/SnapshotChart.vue'
 import { formatDateTime, formatDuration, formatNumber } from '@/format'
+import { assetUrl, postImage, videoClock } from '@/media'
 
 const props = defineProps<{ id: string }>()
 
 const detail = ref<Schemas['PostDetail'] | null>(null)
 const comments = ref<Schemas['Comment'][]>([])
+const media = ref<Schemas['PostMedia'] | null>(null)
 const error = ref<string | null>(null)
 const showTable = ref(false)
 
@@ -34,6 +36,15 @@ const chartMetric = ref<MetricKey>('reach')
 const chartLabel = computed(() => METRICS.find((m) => m.key === chartMetric.value)!.label)
 
 const post = computed(() => detail.value?.post)
+const cover = computed(() => (post.value ? postImage(post.value) : null))
+
+function assetLabel(a: Schemas['AssetView']): string {
+  const item = a.itemIndex != null ? `Item ${a.itemIndex + 1} · ` : ''
+  if (a.kind === 'FRAME') return `${item}frame at ${videoClock(a.positionMs)}`
+  return item + (a.kind === 'COVER' ? 'cover' : 'photo')
+}
+
+const CACHE_SEVERITY: Record<string, string> = { CACHED: 'success', PARTIAL: 'warn', FAILED: 'danger' }
 const latest = computed(() => post.value?.latest)
 const extra = computed<Record<string, unknown>>(() => {
   try {
@@ -51,6 +62,7 @@ onMounted(async () => {
   try {
     detail.value = await call(api.GET('/api/posts/{id}', { params: { path: { id: Number(props.id) } } }))
     await loadComments()
+    media.value = await call(api.GET('/api/posts/{id}/media', { params: { path: { id: Number(props.id) } } }))
   } catch (e) {
     error.value = String(e)
   }
@@ -64,7 +76,7 @@ onMounted(async () => {
 
     <template v-if="post">
       <section class="pl-card pl-head">
-        <img v-if="post.thumbnailUrl || post.mediaUrl" :src="post.thumbnailUrl ?? post.mediaUrl" alt="" class="pl-cover"
+        <img v-if="cover" :src="cover" alt="" class="pl-cover"
           referrerpolicy="no-referrer" />
         <div class="pl-head-main">
           <div class="pl-head-meta">
@@ -81,6 +93,25 @@ onMounted(async () => {
             edits, and post deletion isn't enabled in PageLens.
           </p>
         </div>
+      </section>
+
+      <section v-if="media" class="pl-card">
+        <div class="pl-section-head">
+          <h2>Images and frames</h2>
+          <Tag :value="media.status" :severity="CACHE_SEVERITY[media.status ?? ''] ?? 'secondary'" />
+          <span v-if="media.cachedAt" class="pl-muted">cached {{ formatDateTime(media.cachedAt) }}</span>
+        </div>
+        <p v-if="media.note" class="pl-muted">{{ media.note }}</p>
+        <div v-if="media.assets?.length" class="pl-strip">
+          <figure v-for="a in media.assets" :key="a.id">
+            <a :href="assetUrl(a.id!)" target="_blank" rel="noopener"><img :src="assetUrl(a.id!)" :alt="assetLabel(a)" loading="lazy" /></a>
+            <figcaption class="pl-muted">{{ assetLabel(a) }}</figcaption>
+          </figure>
+        </div>
+        <p v-else class="pl-muted">
+          Not cached yet. Syncs keep local copies of the latest posts (photos, video covers, and a frame at each scene
+          change), so Claude can look at them and these images don't expire. Settings → Media cache.
+        </p>
       </section>
 
       <section class="pl-card">
@@ -130,6 +161,26 @@ onMounted(async () => {
 h2 {
   font-size: 1.05rem;
   margin: 0 0 0.75rem;
+}
+.pl-strip {
+  display: flex;
+  gap: 0.75rem;
+  overflow-x: auto;
+  padding-bottom: 0.25rem;
+}
+.pl-strip figure {
+  margin: 0;
+  flex: 0 0 auto;
+}
+.pl-strip img {
+  height: 160px;
+  width: auto;
+  border-radius: 6px;
+  display: block;
+}
+.pl-strip figcaption {
+  font-size: 0.75rem;
+  margin-top: 0.25rem;
 }
 .pl-head {
   display: flex;

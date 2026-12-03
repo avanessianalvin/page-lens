@@ -10,6 +10,7 @@ import { useToast } from 'primevue/usetoast'
 import { api, call, type Schemas } from '@/api/client'
 import { useAccountsStore } from '@/stores/accounts'
 import { PRODUCT_TYPES, formatDateTime, formatNumber } from '@/format'
+import { postImage } from '@/media'
 
 const store = useAccountsStore()
 const toast = useToast()
@@ -110,7 +111,7 @@ onMounted(async () => {
       @page="onPage" @sort="onSort" @row-click="(e) => router.push(`/posts/${e.data.id}`)">
       <Column header="" style="width: 60px">
         <template #body="{ data }">
-          <img v-if="data.thumbnailUrl || data.mediaUrl" :src="data.thumbnailUrl ?? data.mediaUrl" alt="" class="pl-thumb"
+          <img v-if="postImage(data)" :src="postImage(data)!" alt="" class="pl-thumb"
             loading="lazy" referrerpolicy="no-referrer" />
           <div v-else class="pl-thumb" />
         </template>

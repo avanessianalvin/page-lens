@@ -43,6 +43,8 @@ public final class FakeGraphApi implements AutoCloseable {
     private final HttpServer server;
     private final Map<String, Function<Request, Response>> routes = new ConcurrentHashMap<>();
     private final List<Request> requests = Collections.synchronizedList(new ArrayList<>());
+    private final Map<String, Response> binaryTypes = new ConcurrentHashMap<>();
+    private final Map<String, byte[]> binaryBodies = new ConcurrentHashMap<>();
 
     private FakeGraphApi(HttpServer server) {
         this.server = server;
@@ -80,6 +82,8 @@ public final class FakeGraphApi implements AutoCloseable {
 
     public void reset() {
         routes.clear();
+        binaryTypes.clear();
+        binaryBodies.clear();
         requests.clear();
     }
 
@@ -112,6 +116,15 @@ public final class FakeGraphApi implements AutoCloseable {
         Request req = new Request(ex.getRequestMethod(), ex.getRequestURI().getPath(),
                 parse(ex.getRequestURI().getRawQuery()), new String(raw, StandardCharsets.UTF_8), headers, raw.length);
         requests.add(req);
+        byte[] binary = "GET".equals(req.method()) ? binaryBodies.get(req.path()) : null;
+        if (binary != null) {
+            Response type = binaryTypes.get(req.path());
+            type.headers().forEach((k, v) -> ex.getResponseHeaders().add(k, v));
+            ex.sendResponseHeaders(type.status(), binary.length);
+            ex.getResponseBody().write(binary);
+            ex.close();
+            return;
+        }
         Function<Request, Response> route = routes.get(req.method() + " " + req.path());
         Response resp = route != null ? route.apply(req)
                 : Response.error(400, 100, "Unsupported " + req.method() + " request " + req.path());
@@ -127,6 +140,13 @@ public final class FakeGraphApi implements AutoCloseable {
             ex.getResponseBody().write(bytes);
         }
         ex.close();
+    }
+
+    /** Serves {@code body} for GET {@code path} (a CDN file: image, video). */
+    public FakeGraphApi onBytes(String path, String contentType, byte[] body) {
+        binaryTypes.put(path, new Response(200, "", Map.of("Content-Type", contentType)));
+        binaryBodies.put(path, body);
+        return this;
     }
 
     /** Answers HEAD {@code path} like a public media file with this content type and length. */

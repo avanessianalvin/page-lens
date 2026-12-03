@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import Button from 'primevue/button'
 import Column from 'primevue/column'
 import DataTable from 'primevue/datatable'
+import InputNumber from 'primevue/inputnumber'
 import InputText from 'primevue/inputtext'
 import Message from 'primevue/message'
 import Select from 'primevue/select'
@@ -25,6 +26,9 @@ const confirm = useConfirm()
 
 const settings = ref<Schemas['Settings'] | null>(null)
 const backups = ref<Schemas['Backups'] | null>(null)
+const mediaCache = ref<Schemas['MediaCacheView'] | null>(null)
+const mediaForm = ref<Schemas['Values'] | null>(null)
+const mediaSaving = ref(false)
 const exportPeriod = ref('all')
 const purgeConfirm = ref('')
 let poll: number | undefined
@@ -46,6 +50,40 @@ function size(bytes?: number | null) {
   if (bytes == null) return '—'
   return bytes > 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`
 }
+
+async function loadMediaCache() {
+  mediaCache.value = await call(api.GET('/api/media-cache'))
+  mediaForm.value = { ...mediaCache.value.settings! }
+}
+
+async function saveMediaSettings() {
+  if (!mediaForm.value) return
+  mediaSaving.value = true
+  const { error, response } = await api.PUT('/api/media-cache/settings', { body: mediaForm.value })
+  mediaSaving.value = false
+  if (response.ok) {
+    toast.add({ severity: 'success', summary: 'Media cache settings saved', detail: 'They apply from the next sync.', life: 4000 })
+    await loadMediaCache()
+  } else {
+    toast.add({ severity: 'error', summary: 'Not saved', detail: (error as unknown as { detail?: string } | undefined)?.detail, life: 8000 })
+  }
+}
+
+async function resetMediaSettings() {
+  if (mediaCache.value) mediaForm.value = { ...mediaCache.value.defaults! }
+  await saveMediaSettings()
+}
+
+async function retryFailedMedia() {
+  const r = await call(api.POST('/api/media-cache/retry-failed'))
+  toast.add({ severity: 'info', summary: `${r.reset ?? 0} posts will be retried at the next sync`, life: 4000 })
+  await loadMediaCache()
+}
+
+const mediaUsedPercent = computed(() => {
+  const s = mediaCache.value?.stats
+  return s && s.maxBytes ? Math.min(100, Math.round(((s.bytes ?? 0) / s.maxBytes) * 100)) : 0
+})
 
 async function loadBackups() {
   backups.value = await call(api.GET('/api/backups'))
@@ -86,6 +124,7 @@ onMounted(async () => {
   if (store.items.length === 0) await store.load()
   settings.value = await call(api.GET('/api/settings'))
   await loadBackups()
+  await loadMediaCache()
   poll = window.setInterval(() => {
     if (backupRunning.value) loadBackups()
   }, 3000)
@@ -148,6 +187,58 @@ onUnmounted(() => window.clearInterval(poll))
         <Column header="Error"><template #body="{ data }"><span class="pl-small">{{ data.errorMessage }}</span></template></Column>
         <template #empty><span class="pl-muted">No backups yet.</span></template>
       </DataTable>
+    </section>
+
+    <section v-if="mediaCache && mediaForm" class="pl-card">
+      <div class="pl-head">
+        <h2>Media cache</h2>
+        <Button label="Retry failed" icon="pi pi-refresh" size="small" outlined
+          :disabled="!mediaCache.stats?.posts?.FAILED" @click="retryFailedMedia" />
+      </div>
+      <p class="pl-muted pl-small">
+        Syncs keep local copies of the latest posts: photos, video covers, and a frame at each scene change, so Claude
+        can look at them (<code>get_post_media</code>) and thumbnails don't expire. Videos themselves aren't kept.
+        Folder <code>{{ mediaCache.stats?.dir }}</code>, not included in nightly backups.
+      </p>
+      <Message v-if="!mediaCache.stats?.enabled" severity="secondary" :closable="false" size="small">
+        The media cache is off (<code>PAGELENS_MEDIA_CACHE_ENABLED</code>).
+      </Message>
+      <Message v-if="!mediaCache.stats?.ffmpegAvailable" severity="warn" :closable="false" size="small">
+        ffmpeg was not found, so videos get their cover only. Set <code>PAGELENS_FFMPEG_DIR</code> to the folder
+        holding ffmpeg and ffprobe, then restart.
+      </Message>
+      <dl class="pl-dl">
+        <dt>Disk use</dt>
+        <dd>{{ size(mediaCache.stats?.bytes) }} of {{ size(mediaCache.stats?.maxBytes) }} ({{ mediaUsedPercent }} %) · {{ mediaCache.stats?.files }} files</dd>
+        <dt>Posts</dt>
+        <dd>
+          <Tag v-for="(n, s) in mediaCache.stats?.posts" :key="s" :value="`${s} ${n}`" severity="secondary" />
+        </dd>
+        <dt>ffmpeg</dt>
+        <dd><code class="pl-small">{{ mediaCache.stats?.ffmpegPath ?? 'not found' }}</code></dd>
+      </dl>
+      <h3>What to cache</h3>
+      <div class="pl-form">
+        <label>Latest posts per account
+          <InputNumber v-model="mediaForm.last" :min="0" :max="10000" size="small" show-buttons /></label>
+        <label>Scene-change threshold
+          <InputNumber v-model="mediaForm.sceneThreshold" :min="0.05" :max="0.95" :step="0.05" :min-fraction-digits="2"
+            size="small" show-buttons /></label>
+        <label>Min. gap between frames (ms)
+          <InputNumber v-model="mediaForm.minGapMs" :min="0" :max="60000" :step="250" size="small" show-buttons /></label>
+        <label>Max. frames per video
+          <InputNumber v-model="mediaForm.maxFrames" :min="1" :max="50" size="small" show-buttons /></label>
+        <label>Frames for a video without cuts
+          <InputNumber v-model="mediaForm.fallbackFrames" :min="0" :max="20" size="small" show-buttons /></label>
+      </div>
+      <p class="pl-muted pl-small">
+        A lower threshold catches softer cuts. Each frame costs Claude about 1,500 tokens when it looks at a post.
+        Raising "latest posts" fills in older posts over the next syncs; new values apply from the next sync.
+      </p>
+      <div class="pl-toolbar">
+        <Button label="Save" icon="pi pi-check" size="small" :loading="mediaSaving" @click="saveMediaSettings" />
+        <Button label="Reset to defaults" size="small" text @click="resetMediaSettings" />
+      </div>
     </section>
 
     <section class="pl-card">
@@ -218,6 +309,21 @@ h2 {
 }
 code {
   font-size: 0.8rem;
+}
+h3 {
+  font-size: 0.95rem;
+  margin: 1rem 0 0.5rem;
+}
+.pl-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 0.75rem 1rem;
+}
+.pl-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  font-size: 0.85rem;
 }
 .pl-danger {
   border-color: var(--p-red-300);

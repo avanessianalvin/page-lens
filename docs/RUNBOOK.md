@@ -44,6 +44,11 @@ The dashboard listens on `http://127.0.0.1:8080` only. Only app-web runs schedul
 - **BACKFILL**: every post Meta returns (max 10K), insights for up to 500 posts without any, 90 days of account metrics. A new account's first FULL sync behaves like this automatically.
 - **STORIES** (`PAGELENS_STORIES_CRON`, every 3 h): live stories and their insights. Shows `SKIPPED` if Meta refuses the stories edge for the account (expected for some Instagram Login accounts).
 - Run outcomes: `SUCCEEDED`, `PARTIAL` (some steps failed; see the error text), `FAILED` (token invalid, rate-limited, or crashed), `SKIPPED`.
+- **Media cache** (last step of FULL; also in STORIES while stories are live). It keeps local copies of the latest posts (Settings → Media cache, default 50 per account): photos, video covers, a frame at each scene change, and every carousel item. One Graph call per post for fresh links; the files come from Meta's CDN.
+  - 20 posts per run, so a large account fills in over several syncs. Raising "latest posts" fills in older ones the same way.
+  - Post states: `CACHED`, `PARTIAL` (e.g. Meta withheld a video with copyrighted audio, or ffmpeg is missing: cover only), `UNAVAILABLE` (post deleted), `FAILED` (retried at most 3 times; Settings → Media cache → **Retry failed** resets them).
+  - Without ffmpeg (`PAGELENS_FFMPEG_DIR`, or on PATH) videos keep their cover only, and app.log warns once per run.
+  - "media cache full" in a run's errors: the folder reached `PAGELENS_MEDIA_MAX_GB`. Raise it or delete the folder: it is a cache, and the next syncs re-download what Meta still serves.
 
 ### Read-only sources (no Meta app; see docs/META_ACCESS.md)
 
@@ -62,7 +67,7 @@ The dashboard listens on `http://127.0.0.1:8080` only. Only app-web runs schedul
 
 ## MCP server
 
-- **Tools:** 13 read tools plus `sync_now` (and 4 write tools when enabled, see below). Read tools answer from the local database only and never call Instagram. `sync_now` starts a background sync inside the MCP process (`triggered_by = mcp`, audited as `sync.start`). If Claude closes the session mid-sync, the run is abandoned and later marked `FAILED`.
+- **Tools:** 14 read tools plus `sync_now` (and 4 write tools when enabled, see below). Read tools answer from the local database only and never call Instagram. `sync_now` starts a background sync inside the MCP process (`triggered_by = mcp`, audited as `sync.start`). If Claude closes the session mid-sync, the run is abandoned and later marked `FAILED`.
 - **Resources and prompt:** resources `pagelens://glossary/metrics` and `pagelens://accounts`; prompt `weekly_performance_review`.
 - **Logs:** every tool call is logged as `MCP tool <name> ok in N ms` with its own `mcp-…` correlation id, in the shared `app.log` and on stderr. Claude Desktop also keeps the server's stderr in its own MCP log (Settings → Developer).
 - **Manual check** without Claude: pipe JSON-RPC lines into the launcher and read stdout. Every stdout line must be a JSON-RPC message:
@@ -72,6 +77,7 @@ The dashboard listens on `http://127.0.0.1:8080` only. Only app-web runs schedul
     '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_accounts","arguments":{}}}' \
     | PAGELENS_JAVA="/c/Program Files/Java/jdk-21/bin/java" sh scripts/pagelens-mcp.sh
   ```
+- **`get_post_media`** returns a post's cached images (photo, cover, video frames, carousel items) as image content, read from the media cache folder. The launch scripts point `PAGELENS_MEDIA_DIR` at the repo's `media-cache/`. If Claude starts the jar directly, set it to that absolute path too, or the MCP process looks in its own working directory and reports posts as not cached.
 - Bad tool input (an unknown metric or account) comes back as a tool error listing the valid values, so Claude can correct itself.
 - **Write tools** (`reply_to_comment`, `hide_comment`, `publish_post`, `get_publish_status`) appear only when the MCP process has both `PAGELENS_WRITE_ACTIONS_ENABLED=true` and `PAGELENS_MCP_WRITE_TOOLS=true`. They default to `dry_run=true`. Claude can publish from public URLs only, not local uploads.
 
@@ -203,7 +209,14 @@ Shown as the bell in the header, on the Overview page, on each account card, and
 - **Purge** (Settings → Purge, or `POST /api/accounts/{id}/purge?confirm=<username>`):
   - Deletes all synced data for one account but keeps it connected; the next sync rebuilds it from Instagram.
   - It's audited, and nothing changes on Instagram.
+  - Both purge and disconnect also delete the account's media cache folder.
   - Disconnect (Accounts page) removes the account and token as well.
+
+## Media cache folder
+
+- `media-cache/<account id>/<instagram media id>/`: `image.jpg`, `cover.jpg`, `frame-N.jpg`, and `item-N/` for carousels. Metadata is in the `media_asset` table.
+- **Not in the nightly backup.** To keep it, copy the folder together with a database backup. It can't always be rebuilt: deleted posts and expired stories are gone from Meta.
+- Safe to delete as a whole while app-web is stopped. Then run `UPDATE media SET cache_status = NULL; DELETE FROM media_asset;` in the `pagelens` schema so the next syncs re-cache.
 
 ## Test coverage
 

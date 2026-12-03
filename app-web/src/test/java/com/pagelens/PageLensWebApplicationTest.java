@@ -71,6 +71,10 @@ class PageLensWebApplicationTest {
     AccountConnectionService connections;
     @Autowired
     SyncService sync;
+    @Autowired
+    com.pagelens.core.media.MediaCacheService mediaCache;
+    @Autowired
+    com.pagelens.core.repo.MediaAssetRepository mediaAssets;
 
     @BeforeEach
     void reset() {
@@ -256,6 +260,52 @@ class PageLensWebApplicationTest {
                 .hasStatus(400);
         assertThat(mvc.get().uri("/api/accounts/" + id + "/analysis/formats?period=last_week").with(OWNER))
                 .hasStatus(400);
+    }
+
+    @Test
+    void mediaCacheEndpointsServeFilesAndSettings() throws Exception {
+        stubInstagramAccount();
+        long id = connections.connectWithToken(LoginType.INSTAGRAM_LOGIN, "TEST-TOKEN-123").getFirst().id();
+        sync.run(id, SyncService.JobType.FULL, SyncService.Trigger.UI);
+        long reelId = jdbc.sql("SELECT id FROM media WHERE ig_media_id = '18000000000000003'").query(Long.class).single();
+
+        assertThat(mvc.get().uri("/api/posts/" + reelId + "/media").with(OWNER)).hasStatusOk().bodyJson()
+                .extractingPath("$.status").isEqualTo("PENDING");
+
+        // A cached cover, as the sync step would leave it.
+        String rel = id + "/18000000000000003/cover.jpg";
+        java.nio.file.Path file = mediaCache.root().resolve(rel);
+        java.nio.file.Files.createDirectories(file.getParent());
+        byte[] jpg = com.pagelens.testsupport.TestMedia.image(90, 160, java.awt.Color.RED, "jpg");
+        java.nio.file.Files.write(file, jpg);
+        mediaAssets.replaceAll(reelId, java.util.List.of(new com.pagelens.core.repo.MediaAssetRepository.NewAsset(
+                com.pagelens.core.repo.MediaAssetRepository.Kind.COVER, null, null, null, rel, 90, 160, jpg.length,
+                "a".repeat(64))), java.time.Instant.now());
+        long assetId = mediaAssets.forMedia(reelId).getFirst().id();
+
+        assertThat(mvc.get().uri("/api/posts/" + reelId + "/media").with(OWNER)).bodyJson()
+                .extractingPath("$.assets[0].kind").isEqualTo("COVER");
+        assertThat(mvc.get().uri("/api/accounts/" + id + "/posts?type=REELS").with(OWNER)).bodyJson()
+                .extractingPath("$.items[0].coverAssetId").isEqualTo((int) assetId);
+        var image = mvc.get().uri("/api/media-assets/" + assetId).with(OWNER).exchange();
+        assertThat(image).hasStatusOk().hasContentType(MediaType.IMAGE_JPEG);
+        assertThat(image.getResponse().getContentAsByteArray()).isEqualTo(jpg);
+        assertThat(mvc.get().uri("/api/media-assets/" + assetId)).hasStatus(401); // login required
+        assertThat(mvc.get().uri("/api/media-assets/999999").with(OWNER)).hasStatus(404);
+
+        assertThat(mvc.get().uri("/api/media-cache").with(OWNER)).hasStatusOk().bodyJson()
+                .extractingPath("$.stats.files").isEqualTo(1);
+        String body = "{\"last\":10,\"sceneThreshold\":0.4,\"minGapMs\":1500,\"maxFrames\":6,\"fallbackFrames\":2}";
+        assertThat(mvc.put().uri("/api/media-cache/settings").with(OWNER).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(body)).hasStatusOk().bodyJson()
+                .extractingPath("$.maxFrames").isEqualTo(6);
+        assertThat(mvc.get().uri("/api/media-cache").with(OWNER)).bodyJson()
+                .extractingPath("$.settings.last").isEqualTo(10);
+        assertThat(mvc.put().uri("/api/media-cache/settings").with(OWNER).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(body.replace("0.4", "1.5"))).hasStatus(400);
+        assertThat(mvc.post().uri("/api/media-cache/retry-failed").with(OWNER).with(csrf())).hasStatusOk()
+                .bodyJson().extractingPath("$.reset").isEqualTo(0);
+        jdbc.sql("DELETE FROM app_setting").update();
     }
 
     @Test

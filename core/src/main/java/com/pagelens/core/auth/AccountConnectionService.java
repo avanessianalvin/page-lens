@@ -33,9 +33,12 @@ public class AccountConnectionService {
     private final TokenService tokens;
     private final AccountRepository accounts;
     private final AuditLogRepository audit;
+    private final com.pagelens.core.media.MediaCacheService mediaCache;
 
     public AccountConnectionService(MetaOAuthClient oauth, InstagramApi api, TokenService tokens,
-                                    AccountRepository accounts, AuditLogRepository audit) {
+                                    AccountRepository accounts, AuditLogRepository audit,
+                                    com.pagelens.core.media.MediaCacheService mediaCache) {
+        this.mediaCache = mediaCache;
         this.oauth = oauth;
         this.api = api;
         this.tokens = tokens;
@@ -91,6 +94,7 @@ public class AccountConnectionService {
             return false;
         }
         boolean deleted = accounts.delete(accountId);
+        mediaCache.deleteAccount(accountId); // cached files on disk
         audit.record(actor, "account.disconnect", "@" + account.username(),
                 "deleted account and all synced data", false, deleted ? "ok" : "not_found");
         log.info("Disconnected @{} and purged its data", account.username());

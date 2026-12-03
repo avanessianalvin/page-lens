@@ -24,6 +24,7 @@ import com.pagelens.core.instagram.IgModels.IgComment;
 import com.pagelens.core.instagram.IgModels.IgMedia;
 import com.pagelens.core.instagram.IgModels.IgProfile;
 import com.pagelens.core.instagram.IgModels.Insights;
+import com.pagelens.core.instagram.IgModels.MediaLinks;
 
 import tools.jackson.databind.JsonNode;
 
@@ -109,6 +110,24 @@ public class InstagramApi {
                     m.mediaUrl(), m.timestamp(), m.likeCount(), m.commentsCount(), m.shortcode(), m.raw()));
         }
         return out;
+    }
+
+    /**
+     * Fresh media links for one post, carousel items included through field expansion (API_NOTES, verified
+     * 2026-12-03). If Meta rejects the children expansion, retries without it.
+     */
+    public MediaLinks mediaLinks(AccountRef a, String mediaId) {
+        String fields = "id,media_type,media_url,thumbnail_url,children{id,media_type,media_url,thumbnail_url}";
+        JsonNode n = withFieldFallback(a, "/" + mediaId, fields, "id,media_type,media_url,thumbnail_url", Map.of());
+        List<MediaLinks> children = new ArrayList<>();
+        JsonNode data = n.path("children").path("data");
+        for (int i = 0; i < data.size(); i++) {
+            JsonNode c = data.get(i);
+            children.add(new MediaLinks(text(c, "id"), text(c, "media_type"), text(c, "media_url"),
+                    text(c, "thumbnail_url"), List.of()));
+        }
+        return new MediaLinks(text(n, "id"), text(n, "media_type"), text(n, "media_url"), text(n, "thumbnail_url"),
+                children);
     }
 
     // ---------------------------------------------------------------- insights

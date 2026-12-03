@@ -11,6 +11,7 @@ One-time setup for a local PageLens install. For day-to-day operation see [RUNBO
 | PostgreSQL | 17 (any 14+) | Must be running locally on port 5432 (or set `PAGELENS_DB_URL`). |
 | Docker | any recent | Only for integration tests (Testcontainers). Without Docker those tests are skipped, not failed. |
 | Node.js | 22.18+ or 24.12+ | Dashboard build. The Vite toolchain declares this minimum. 22.17 built fine on 2026-11-05, but update if you see engine errors. |
+| ffmpeg | any recent | Optional. Video frames for the media cache. Windows: download the "essentials" build from gyan.dev, unzip it (e.g. `C:/ROOT/ffmpeg`), and set `PAGELENS_FFMPEG_DIR=C:/ROOT/ffmpeg/bin` in `.env` (forward slashes). Without it, videos keep only their cover image. |
 
 ## 2. Database
 
@@ -118,12 +119,13 @@ The first sync starts automatically after connecting. It fetches all posts (Meta
 
 The MCP server is `app-mcp/target/pagelens-mcp.jar`. Claude starts it as a child process and talks to it over stdin/stdout. It reads the same database as the dashboard, so keep app-web running for scheduled syncs; the MCP process never syncs on its own (except through its `sync_now` tool).
 
-It needs **JDK 21** (your default `java` may be older, so use the full path) and two settings so it finds your `.env` and log folder from any working directory:
+It needs **JDK 21** (your default `java` may be older, so use the full path) and three settings so it finds your `.env`, log folder and media cache from any working directory:
 
 | Variable | Value |
 |---|---|
 | `PAGELENS_ENV_FILE` | absolute path to `.env`, e.g. `K:/projects/page-lens/.env` |
 | `PAGELENS_LOG_DIR` | absolute path for logs, e.g. `K:/projects/page-lens/logs` (shared with app-web) |
+| `PAGELENS_MEDIA_DIR` | absolute path of the media cache, e.g. `K:/projects/page-lens/media-cache` (shared with app-web; `get_post_media` reads it) |
 
 ### Claude Code
 
@@ -131,10 +133,11 @@ It needs **JDK 21** (your default `java` may be older, so use the full path) and
 claude mcp add pagelens --scope user \
   -e PAGELENS_ENV_FILE=K:/projects/page-lens/.env \
   -e PAGELENS_LOG_DIR=K:/projects/page-lens/logs \
+  -e PAGELENS_MEDIA_DIR=K:/projects/page-lens/media-cache \
   -- "C:/Program Files/Java/jdk-21/bin/java.exe" -jar K:/projects/page-lens/app-mcp/target/pagelens-mcp.jar
 ```
 
-Check it with `claude mcp list`. Inside a session, `/mcp` shows the server and its 14 tools.
+Check it with `claude mcp list`. Inside a session, `/mcp` shows the server and its 15 tools.
 
 ### Claude Desktop
 
@@ -148,18 +151,19 @@ Edit `%APPDATA%\Claude\claude_desktop_config.json` (Settings → Developer → E
       "args": ["-jar", "K:\\projects\\page-lens\\app-mcp\\target\\pagelens-mcp.jar"],
       "env": {
         "PAGELENS_ENV_FILE": "K:\\projects\\page-lens\\.env",
-        "PAGELENS_LOG_DIR": "K:\\projects\\page-lens\\logs"
+        "PAGELENS_LOG_DIR": "K:\\projects\\page-lens\\logs",
+        "PAGELENS_MEDIA_DIR": "K:\\projects\\page-lens\\media-cache"
       }
     }
   }
 }
 ```
 
-The launchers `scripts/pagelens-mcp.cmd` (Windows) and `scripts/pagelens-mcp.sh` (macOS/Linux/Git Bash) set both variables relative to the repo. They pick Java from `PAGELENS_JAVA`, then `JAVA_HOME`. On Windows, use them as `"command": "cmd", "args": ["/c", "K:\\projects\\page-lens\\scripts\\pagelens-mcp.cmd"]`.
+The launchers `scripts/pagelens-mcp.cmd` (Windows) and `scripts/pagelens-mcp.sh` (macOS/Linux/Git Bash) set all three variables relative to the repo. They pick Java from `PAGELENS_JAVA`, then `JAVA_HOME`. On Windows, use them as `"command": "cmd", "args": ["/c", "K:\\projects\\page-lens\\scripts\\pagelens-mcp.cmd"]`.
 
 ### Try it
 
-Ask Claude things like "Which of my posts did best last month?", "Do Reels or carousels work better for me?", "When should I post?", "Where is my audience?", or use the **weekly_performance_review** prompt. Rebuild the jar (`./mvnw -DskipTests package`) after updating PageLens; Claude restarts the server on its next session.
+Ask Claude things like "Which of my posts did best last month?", "Do Reels or carousels work better for me?", "When should I post?", "Where is my audience?", "What do my best Reels have in common visually?", or use the **weekly_performance_review** prompt. Rebuild the jar (`./mvnw -DskipTests package`) after updating PageLens; Claude restarts the server on its next session.
 
 Set `PAGELENS_MCP_SYNC_TOOL=false` in the MCP server's env to hide `sync_now` (it only reads from Instagram, but it spends rate budget).
 
