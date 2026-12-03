@@ -268,6 +268,17 @@ class PageLensMcpProtocolTest {
         JsonNode prompt = request("prompts/get", "{\"name\":\"weekly_performance_review\",\"arguments\":{\"account\":\"@pagelens.test\"}}");
         assertThat(prompt.path("result").path("messages").path(0).path("content").path("text").asString())
                 .contains("@pagelens.test").contains("get_top_posts");
+
+        JsonNode prompts = request("prompts/list", "{}").path("result").path("prompts");
+        java.util.List<String> promptNames = new java.util.ArrayList<>();
+        prompts.forEach(p -> promptNames.add(p.path("name").asString()));
+        assertThat(promptNames).containsExactlyInAnyOrder("weekly_performance_review", "visual_analysis");
+        JsonNode visual = request("prompts/get", "{\"name\":\"visual_analysis\",\"arguments\":{\"account\":\"@pagelens.test\","
+                + "\"metric\":\"engagement_rate\",\"period\":\"last_30_days\",\"count\":\"2\"}}");
+        assertThat(visual.path("result").path("messages").path(0).path("content").path("text").asString())
+                .contains("metric engagement_rate, period last_30_days, count 2, account \"@pagelens.test\"")
+                .contains("get_post_media").contains("never identify");
+        // Bad arguments come back as a JSON-RPC error naming the valid values (VisualAnalysisPromptTest).
     }
 
     // ------------------------------------------------------------------------------------------ helpers

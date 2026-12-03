@@ -68,7 +68,7 @@ The dashboard listens on `http://127.0.0.1:8080` only. Only app-web runs schedul
 ## MCP server
 
 - **Tools:** 14 read tools plus `sync_now` (and 4 write tools when enabled, see below). Read tools answer from the local database only and never call Instagram. `sync_now` starts a background sync inside the MCP process (`triggered_by = mcp`, audited as `sync.start`). If Claude closes the session mid-sync, the run is abandoned and later marked `FAILED`.
-- **Resources and prompt:** resources `pagelens://glossary/metrics` and `pagelens://accounts`; prompt `weekly_performance_review`.
+- **Resources and prompts:** resources `pagelens://glossary/metrics` and `pagelens://accounts`; prompts `weekly_performance_review` and `visual_analysis` (arguments `account`, `period`, `metric`, `count` 1-5: compares how the top and bottom posts look using `get_post_media`, then relates visual features to the metric).
 - **Logs:** every tool call is logged as `MCP tool <name> ok in N ms` with its own `mcp-…` correlation id, in the shared `app.log` and on stderr. Claude Desktop also keeps the server's stderr in its own MCP log (Settings → Developer).
 - **Manual check** without Claude: pipe JSON-RPC lines into the launcher and read stdout. Every stdout line must be a JSON-RPC message:
   ```

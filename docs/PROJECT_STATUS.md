@@ -10,7 +10,7 @@ The state of PageLens for whoever picks up next (a new session or a person). Rea
 | Meta developer app | **Exists since 2026-12-02** (app "Testing01", Unified Login dashboard). How the owner got access despite the Armenia block isn't recorded; see [META_ACCESS.md](META_ACCESS.md) for the background. |
 | First live account | **@kafka.kaffee connected 2026-12-03 via Facebook Login** (Page "Scubert.sian", pasted Graph API Explorer token). The first full sync SUCCEEDED (91 daily rows, 194 Meta calls, all 200). The account had 3 posts by the evening of 2026-12-03 (photo, story, Reel). Findings are in [API_NOTES.md](API_NOTES.md) "Verified 2026-12-03". |
 | Read-only sources: Windsor.ai sync and Meta Business Suite CSV import | **Built, tested, reviewed and committed** by the owner (commits `7e54ab2` and `88f5a40`, 2026-11-07/08). A pre-commit code review on 2026-11-07 found 10 issues; 1–8 are fixed (CHANGELOG lists them), 9–10 are open below. Not yet tried against the real services. |
-| Tests | Last full run 2026-12-03: core 119 (+1 scheduler test since), app-web 26, app-mcp 12. All passed, none skipped (Docker up, `PAGELENS_FFMPEG_DIR` set so the ffmpeg tests ran). Line coverage: core 82.0 %, app-web 84.8 %, app-mcp 89.8 % (floor 70 %). |
+| Tests | Last full run 2026-12-03 (after the `visual_analysis` prompt): core 120, app-web 26, app-mcp 16. All passed, none skipped (Docker up, `PAGELENS_FFMPEG_DIR` set so the ffmpeg tests ran). Line coverage: core 82.0 %, app-web 84.8 %, app-mcp 90.0 % (floor 70 %). |
 | Media cache (visual analysis) | **Built and verified live 2026-12-03.** Syncs keep local copies of the latest posts' images and video frames. Claude sees them through the MCP tool `get_post_media`; the dashboard shows them on Post detail. First live run: 3 posts CACHED (photo, story, Reel with cover and 4 frames). [MEDIA_CACHE_PLAN.md](MEDIA_CACHE_PLAN.md), CHANGELOG. |
 
 ## Timeline
@@ -74,7 +74,7 @@ The state of PageLens for whoever picks up next (a new session or a person). Rea
 
 ### Development, planned
 
-- [x] **Local media cache for visual analysis.** Built 2026-12-03 ([MEDIA_CACHE_PLAN.md](MEDIA_CACHE_PLAN.md)). Left out of the plan on purpose: the `visual_analysis` prompt, `hasMedia` on the top/bottom tools, and a dedicated "cache full" alert. Add them if wanted.
+- [x] **Local media cache for visual analysis.** Built 2026-12-03 ([MEDIA_CACHE_PLAN.md](MEDIA_CACHE_PLAN.md)). The `visual_analysis` prompt was added the same day. Left out on purpose: `hasMedia` on the top/bottom tools, and a dedicated "cache full" alert. Add them if wanted.
 
 ### Development, low priority (from the 2026-11-07 review)
 

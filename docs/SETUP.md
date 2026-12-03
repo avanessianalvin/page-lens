@@ -163,7 +163,7 @@ The launchers `scripts/pagelens-mcp.cmd` (Windows) and `scripts/pagelens-mcp.sh`
 
 ### Try it
 
-Ask Claude things like "Which of my posts did best last month?", "Do Reels or carousels work better for me?", "When should I post?", "Where is my audience?", "What do my best Reels have in common visually?", or use the **weekly_performance_review** prompt. Rebuild the jar (`./mvnw -DskipTests package`) after updating PageLens; Claude restarts the server on its next session.
+Ask Claude things like "Which of my posts did best last month?", "Do Reels or carousels work better for me?", "When should I post?", "Where is my audience?", "What do my best Reels have in common visually?", or use the **weekly_performance_review** and **visual_analysis** prompts (in Claude Desktop: the "+" menu → pagelens). Rebuild the jar (`./mvnw -DskipTests package`) after updating PageLens; Claude restarts the server on its next session.
 
 Set `PAGELENS_MCP_SYNC_TOOL=false` in the MCP server's env to hide `sync_now` (it only reads from Instagram, but it spends rate budget).
 

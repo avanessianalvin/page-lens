@@ -28,6 +28,7 @@ Claude can now see what was posted, as well as the numbers. Plan and owner decis
   - It never calls Instagram.
   - `list_posts` and `get_post_details` mark cached posts `hasMedia`.
   - Read tools: 15.
+  - New prompt **`visual_analysis`** (arguments `account`, `period`, `metric`, `count` 1-5, all optional). It tells Claude to rank the top and bottom posts, fetch their images with strict per-post limits, describe each post in a fixed structure (subject, text in the image and its language, framing, colours, branding, the Reel hook and pace, carousel items), compare the two groups, and finish with 3 suggestions and 1 A/B test. It warns that this is correlation in a small sample, and forbids identifying people or guessing sensitive traits. Bad arguments are rejected with the valid values. Tests: `VisualAnalysisPromptTest` and the protocol test.
 - **Dashboard and REST:**
   - Thumbnails come from the local copy when there is one, so they no longer break when Meta's links expire.
   - Post detail has an "Images and frames" strip.

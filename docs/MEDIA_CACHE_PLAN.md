@@ -4,7 +4,7 @@ Status: **built and verified live on 2026-12-03** (CHANGELOG "Local media cache"
 
 Differences from the plan below, as built:
 - The cache step runs **last** in a FULL sync (not straight after `media`), so a rate limit hits the optional downloads rather than the insights.
-- **Not built:** the `visual_analysis` MCP prompt, a `hasMedia` flag on `get_top_posts`/`get_bottom_posts` (only `list_posts` and `get_post_details` have it), and a dedicated "cache full" alert. A full cache shows as an error on the sync run, which makes the run PARTIAL.
+- **Not built:** a `hasMedia` flag on `get_top_posts`/`get_bottom_posts` (only `list_posts` and `get_post_details` have it), and a dedicated "cache full" alert. A full cache shows as an error on the sync run, which makes the run PARTIAL.
 - Settings are stored in a generic `app_setting` table.
 
 ## Goal
@@ -70,7 +70,7 @@ To do that, sync downloads each post's visuals into a local folder, and a new MC
   - If nothing is cached, it says so and suggests `sync_now`.
   - Its description tells Claude that images are expensive, so it should take a few posts (e.g. the top 3 and bottom 3), not all of them.
 - Optional: `list_posts`, `get_top_posts` and `get_bottom_posts` gain a `has_media` flag, so Claude knows which posts it can look at.
-- Optional: an MCP prompt `visual_analysis`, a ready-made "compare the visuals of the top and bottom posts" workflow.
+- An MCP prompt `visual_analysis`, a ready-made "compare the visuals of the top and bottom posts" workflow (built 2026-12-03, after the rest).
 
 ### Dashboard
 
