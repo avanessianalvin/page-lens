@@ -10,7 +10,7 @@ The state of PageLens for whoever picks up next (a new session or a person). Rea
 | Meta developer app | **Exists since 2026-12-02** (app "Testing01", Unified Login dashboard). How the owner got access despite the Armenia block isn't recorded; see [META_ACCESS.md](META_ACCESS.md) for the background. |
 | First live account | **@kafka.kaffee connected 2026-12-03 via Facebook Login** (Page "Scubert.sian", pasted Graph API Explorer token). The first full sync SUCCEEDED (91 daily rows, 194 Meta calls, all 200). The account had 3 posts by the evening of 2026-12-03 (photo, story, Reel). Findings are in [API_NOTES.md](API_NOTES.md) "Verified 2026-12-03". |
 | Read-only sources: Windsor.ai sync and Meta Business Suite CSV import | **Built, tested, reviewed and committed** by the owner (commits `7e54ab2` and `88f5a40`, 2026-11-07/08). A pre-commit code review on 2026-11-07 found 10 issues; 1–8 are fixed (CHANGELOG lists them), 9–10 are open below. Not yet tried against the real services. |
-| Tests | Last full run 2026-12-03 (after the `visual_analysis` prompt): core 120, app-web 26, app-mcp 16. All passed, none skipped (Docker up, `PAGELENS_FFMPEG_DIR` set so the ffmpeg tests ran). Line coverage: core 82.0 %, app-web 84.8 %, app-mcp 90.0 % (floor 70 %). |
+| Tests | Last full run 2026-12-03 (after the 2108006 fix): core 123, app-web 26, app-mcp 16. All passed, none skipped (Docker up, `PAGELENS_FFMPEG_DIR` set so the ffmpeg tests ran). Line coverage: core 82.1 %, app-web 84.8 %, app-mcp 90.3 % (floor 70 %). |
 | Media cache (visual analysis) | **Built and verified live 2026-12-03.** Syncs keep local copies of the latest posts' images and video frames. Claude sees them through the MCP tool `get_post_media`; the dashboard shows them on Post detail. First live run: 3 posts CACHED (photo, story, Reel with cover and 4 frames). [MEDIA_CACHE_PLAN.md](MEDIA_CACHE_PLAN.md), CHANGELOG. |
 
 ## Timeline
@@ -42,7 +42,8 @@ The state of PageLens for whoever picks up next (a new session or a person). Rea
    - Insights and Pages permissions were added to the app's use cases.
    - @kafka.kaffee was connected to the Page in Business Suite.
    - The `.env` encryption key had to be regenerated: it had held a copy of the dashboard password hash.
-9. **Media cache (2026-12-03).** The owner approved local copies of post images and video frames for Claude (Option A, with scene-change frames). ffmpeg was installed, the feature was built and tested, and it ran live on @kafka.kaffee. While verifying it, a scheduler collision was found and fixed: the 18:00 stories run blocked the 18:00 FULL sync, which used to be skipped.
+9. **Media cache (2026-12-03).** The owner approved local copies of post images and video frames for Claude (Option A, with scene-change frames). ffmpeg was installed, the feature was built and tested, and it ran live on @kafka.kaffee. While verifying it, a scheduler collision was found and fixed: the 18:00 stories run blocked the 18:00 FULL sync, which used to be skipped. The `visual_analysis` MCP prompt was added the same day.
+10. **Second account, system user token (2026-12-03).** @biaynainfantmassage's Facebook Page belongs to a portfolio that can't be added to the developer's, so the Page route didn't work. The App Dashboard's Unified Login page generated a never-expiring **system user token** for it, which reads the account directly on `graph.facebook.com`. PageLens got an optional "Instagram account ID" on Paste a token → Facebook Login for this (CHANGELOG, API_NOTES, META_CONNECT_GUIDE "Alternative").
 
 ## Open items
 
@@ -51,6 +52,7 @@ The state of PageLens for whoever picks up next (a new session or a person). Rea
 - [x] **Commit** the read-only sources work. Done 2026-11-08 (`88f5a40`). The owner always commits; never commit for them.
 - [ ] **Commit** the media cache work (2026-12-03, after `a7bc525`): new `core/.../media/`, `V5__media_cache.sql`, MCP `get_post_media`, `MediaController`, dashboard changes, launch scripts, `.env.example`, `.gitignore`, the scheduler retry fix, tests and docs. `media-cache/` is git-ignored. `.env` stays uncommitted.
 - [ ] **Back up `PAGELENS_ENCRYPTION_KEY`** (regenerated 2026-12-03) somewhere safe, apart from the database. Then delete `.env.bak-before-key` (it holds the old `.env`) and `docs/img.png` (a Graph API Explorer screenshot).
+- [x] **Connected @biaynainfantmassage** (2026-12-03) with its system user token. First FULL sync (run 10) SUCCEEDED: 867 items in 10.6 min, 20 of the latest 50 posts cached (the rest fill in over the next syncs). 29 old posts have no insights (subcode 2108006, API_NOTES). The token never expires and can publish: keep it private.
 - [ ] **Reconnect @kafka.kaffee before 2027-02-01.** Facebook Login tokens can't be refreshed silently. Use a new Graph API Explorer token with the same permissions, then Accounts → Paste a token → Facebook Login.
 - [ ] Review the first real metrics of @kafka.kaffee's 3 posts (2026-12-03), and post a **carousel** and a **Reel with music**, so the media cache's carousel and withheld-video paths get checked live.
 - [ ] **Windsor.ai trial** (now optional, since a direct Meta connection works):

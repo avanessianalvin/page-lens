@@ -114,6 +114,19 @@ class InstagramApiTest {
     }
 
     @Test
+    void mediaWithoutInsightsIsNotRetriedPerMetric() {
+        fake.on("GET", "/v27.0/56/insights", r -> new Response(400, "{\"error\":{\"message\":\"(#100) Media Posted "
+                + "Before Business Account Conversion\",\"type\":\"OAuthException\",\"code\":100,"
+                + "\"error_subcode\":2108006,\"fbtrace_id\":\"t\"}}", java.util.Map.of()));
+
+        Insights r = kit.api.mediaInsights(GraphTestKit.igAccount(), "56", List.of("reach", "likes", "saved"));
+
+        assertThat(r.values()).isEmpty(); // never stored as zero
+        assertThat(r.unsupported()).containsExactly("reach", "likes", "saved");
+        assertThat(fake.requests("/v27.0/56/insights")).hasSize(1);
+    }
+
+    @Test
     void commentsIncludeNestedReplies() {
         fake.onFixture("GET", "/v27.0/18000000000000003/comments", "comments.json");
         List<IgComment> threads = kit.api.comments(GraphTestKit.igAccount(), "18000000000000003");

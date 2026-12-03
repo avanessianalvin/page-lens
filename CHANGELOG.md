@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Connect with a system user token (2026-12-03)
+
+For an Instagram account whose Facebook Page can't be linked to your own (first case: @biaynainfantmassage). API_NOTES "Verified 2026-12-03: system user tokens"; steps in `docs/META_CONNECT_GUIDE.md`.
+
+- **Paste a token → Facebook Login** has a new optional field, **Instagram account ID**. With it, PageLens uses the token as-is to read that account on `graph.facebook.com`: no long-lived exchange, no `/me/accounts` Page lookup, no Page id stored, no expiry (system user tokens from the App Dashboard's Unified Login page never expire). Sync then works as for any Facebook Login account.
+- REST: `POST /api/accounts/connect-token` accepts an optional `igUserId` (digits only; Facebook Login only).
+- Clearer errors: an `EAA…` token pasted under Instagram Login now says to choose Facebook Login instead of passing on Meta's "Cannot parse access token"; the "no Page" error mentions re-ticking the Page and the account ID field.
+- Tests: `SyncServiceTest` (direct connect, argument checks before any call) and the web connect-token test.
+- **Faster first syncs for older accounts:** when Meta answers a post's insights with subcode `2108006` (no insights for that media; seen on posts from before the business conversion), PageLens no longer retries each metric separately. On @biaynainfantmassage that was 29 posts × 13 calls. Test: `InstagramApiTest.mediaWithoutInsightsIsNotRetriedPerMetric`. API_NOTES "Verified 2026-12-03: subcode 2108006".
+
 ### Local media cache for visual analysis (owner-approved, 2026-12-03)
 
 Claude can now see what was posted, as well as the numbers. Plan and owner decisions: `docs/MEDIA_CACHE_PLAN.md`.

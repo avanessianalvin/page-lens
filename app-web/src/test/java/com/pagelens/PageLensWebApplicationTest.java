@@ -198,6 +198,15 @@ class PageLensWebApplicationTest {
                 .content("{\"loginType\":\"INSTAGRAM_LOGIN\",\"accessToken\":\"TEST-TOKEN-123\"}").exchange();
         assertThat(result).hasStatusOk().bodyJson().extractingPath("$[0].account.username").isEqualTo("pagelens.test");
         assertThat(result).body().asString().doesNotContain("TEST-TOKEN-123");
+
+        // A Unified Login system user token: Facebook Login plus the Instagram account id, no Page lookup.
+        fake.onFixture("GET", "/v27.0/17841400000000099", "fb-ig-user.json");
+        var direct = mvc.post().uri("/api/accounts/connect-token").with(OWNER).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"loginType\":\"FACEBOOK_LOGIN\",\"accessToken\":\"TEST-SYSTEM-TOKEN\","
+                        + "\"igUserId\":\"17841400000000099\"}").exchange();
+        assertThat(direct).hasStatusOk().bodyJson().extractingPath("$[0].account.loginType").isEqualTo("FACEBOOK_LOGIN");
+        assertThat(direct).body().asString().doesNotContain("TEST-SYSTEM-TOKEN");
     }
 
     // ------------------------------------------------------------------------------------------ read API

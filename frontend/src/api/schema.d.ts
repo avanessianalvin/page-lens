@@ -896,6 +896,7 @@ export interface components {
             /** @enum {string} */
             loginType: "INSTAGRAM_LOGIN" | "FACEBOOK_LOGIN" | "WINDSOR" | "IMPORT";
             accessToken: string;
+            igUserId?: string;
         };
         Account: {
             /** Format: int64 */

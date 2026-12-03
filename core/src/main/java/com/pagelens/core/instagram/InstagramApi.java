@@ -164,6 +164,12 @@ public class InstagramApi {
         return breakdownResults(body);
     }
 
+    /**
+     * Error subcode for a media item without any insights. Not in Meta's docs; seen live 2026-12-03 on every metric
+     * of an account's oldest posts, alone and combined (API_NOTES "Verified 2026-12-03: subcode 2108006").
+     */
+    static final int NO_INSIGHTS_FOR_MEDIA = 2108006;
+
     private Insights insights(AccountRef a, String path, List<String> metrics, Map<String, String> extra) {
         String url = client.graphBase(a.loginType()) + path;
         Map<String, Long> values = new LinkedHashMap<>();
@@ -174,6 +180,12 @@ public class InstagramApi {
         } catch (GraphApiException e) {
             if (e.kind() != Kind.INVALID_REQUEST || metrics.size() == 1) {
                 throw e;
+            }
+            if (Integer.valueOf(NO_INSIGHTS_FOR_MEDIA).equals(e.subcode())) {
+                // The whole media has no insights; retrying each metric only repeats the same error.
+                log.info("No insights for {} (Meta subcode {}, e.g. posted before the business conversion); "
+                        + "metrics skipped, not stored as 0", path, NO_INSIGHTS_FOR_MEDIA);
+                return new Insights(values, raw, new LinkedHashSet<>(metrics));
             }
             // One bad metric fails the whole request: retry individually to find which.
             for (String metric : metrics) {

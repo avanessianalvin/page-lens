@@ -224,6 +224,23 @@ Docs read: IG Media (`reference/instagram-media.md`), IG Media children (`instag
   - A story's insights returned 400 ("not enough data"-type), but its links were fine.
 - **The docs say nothing about how long CDN links stay valid, or about caching media.** PageLens fetches fresh links just before each download.
 
+## Verified 2026-12-03: system user tokens from the "Unified Login" page
+
+Checked live on @biaynainfantmassage, whose Facebook Page can't be linked to the developer's Page.
+
+- App Dashboard → Use cases → Instagram API (Unified Login) → **Generate access tokens** lists Instagram accounts that have the Instagram Tester role, each with its Instagram account ID and a **Generate token** button.
+- The token starts with `EAA` even when you choose "Continue with Instagram". Meta's Access Token Debugger shows: **Type System User**, app Testing01, **Expires Never**, **Data Access Expires Never**, scopes `instagram_basic`, `instagram_manage_comments`, `instagram_manage_insights`, `instagram_content_publish`, `instagram_manage_messages`, `public_profile`, every granular scope "Applies to all objects". There is no Page scope.
+- It works on `graph.facebook.com` with the Instagram account ID: `GET /v27.0/{ig-id}?fields=id,username,followers_count,media_count` returned the account. `/me/accounts` returns an empty list, so the Page-based lookup can't find it, and `graph.instagram.com` rejects it ("Cannot parse access token").
+- **PageLens:** Accounts → Paste a token → Facebook Login, plus the Instagram account ID. It skips the long-lived exchange and the Page lookup, stores the token with no expiry, and syncs it like any Facebook Login account (same hosts and metrics).
+- Still to check: whether every Facebook Login metric and the stories, comments and media-link calls work with this token type (see the first sync).
+
+## Verified 2026-12-03: subcode 2108006 (media without insights)
+
+Seen live on @biaynainfantmassage's first sync (run 10, 339 posts). **Not in Meta's docs**: the media insights reference and the insights guide (both read 2026-12-03) don't mention it. They only say missing data comes back as an empty data set, and that media of personal accounts has no insights.
+
+- `GET /{media-id}/insights` returned HTTP 400, code 100, **subcode 2108006** for 29 of the account's oldest posts. Every metric failed: the combined request and each metric on its own (377 calls, no exceptions). The message is commonly reported as "Media Posted Before Business Account Conversion", but that meaning is unconfirmed.
+- **PageLens:** on this subcode it skips the per-metric retries for that post and records all requested metrics as unsupported (`extra_metrics._unsupported`), never as 0. That saves 13 calls per such post on a first sync.
+
 ## Still to verify (needs a live account)
 
 - [ ] **Windsor:** each field group (profile, daily, daily totals, media, comments, stories, audience) works with a real key; `date` on daily rows is the metric day; the API works on the free plan.

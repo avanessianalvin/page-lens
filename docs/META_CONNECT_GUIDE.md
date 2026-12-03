@@ -62,8 +62,19 @@ These steps connected the first live account, @kafka.kaffee, on 2026-12-02/03. T
 
 14. **Connect:** open http://127.0.0.1:8080 → Accounts → **Paste a token** → choose **Facebook Login** → paste the Explorer token. The account appears as ACTIVE and the first sync starts by itself. Check it under Logs → Sync runs; the first one took about 1.5 minutes.
 
+## Alternative: an account whose Page you can't use (system user token)
+
+For an Instagram account linked to a Page you can't add to your business portfolio (here @biaynainfantmassage). The account stays linked to its own Page; nothing on the Instagram or Page side changes.
+
+1. **Give the account the Instagram Tester role:** App → App roles → Roles → Instagram Testers → add the account, then accept on instagram.com in a browser (Settings → Apps and websites → Tester invites).
+2. **Generate the token:** App Dashboard → Use cases → Instagram API (Unified Login) → Customize → **2. Generate access tokens**. The account is listed with its **Instagram account ID** (a long number such as `17841406546903556`). Click **Generate token**, choose **Continue with Instagram** and sign in as that account (make sure the popup shows the right account).
+3. The token starts with `EAA`. That is expected: it is a **system user token** that never expires. Optional check in Meta's Access Token Debugger: Type "System User", Expires "Never".
+4. **Connect:** PageLens → Accounts → **Paste a token** → **Facebook Login** → paste the token **and** enter the Instagram account ID → Connect. PageLens shows the username and starts the first sync.
+
+This token can publish and read messages, and it never expires: treat it like a password. If it leaks, click Generate token again (or remove the system user in Business Settings) and paste the new one.
+
 ## Keeping it connected
 
-- Facebook Login tokens last about 60 days and **can't be renewed silently**. The current one expires **2027-02-01**.
+- Facebook Login tokens last about 60 days and **can't be renewed silently**. The current one expires **2027-02-01**. (System user tokens from the Unified Login page don't expire.)
 - Before then, repeat step 10 and paste the new token again (step 14).
 - Never paste tokens or app secrets into chat, tickets or commits.

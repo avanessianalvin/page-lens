@@ -3,6 +3,7 @@ import { onMounted, onUnmounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Button from 'primevue/button'
 import Dialog from 'primevue/dialog'
+import InputText from 'primevue/inputtext'
 import Message from 'primevue/message'
 import Select from 'primevue/select'
 import Tag from 'primevue/tag'
@@ -37,6 +38,7 @@ const loading = ref(true)
 const tokenDialog = ref(false)
 const tokenType = ref<LoginType>('INSTAGRAM_LOGIN')
 const tokenValue = ref('')
+const tokenIgId = ref('')
 const busy = ref(false)
 const sources = ref<Schemas['SourcesStatus'] | null>(null)
 const importDialog = ref(false)
@@ -80,7 +82,11 @@ async function connectWithToken() {
   busy.value = true
   try {
     const connected = await call(api.POST('/api/accounts/connect-token', {
-      body: { loginType: tokenType.value, accessToken: tokenValue.value },
+      body: {
+        loginType: tokenType.value,
+        accessToken: tokenValue.value,
+        igUserId: tokenType.value === 'FACEBOOK_LOGIN' && tokenIgId.value.trim() ? tokenIgId.value.trim() : undefined,
+      },
     }))
     toast.add({ severity: 'success', summary: `Connected ${connected.map((a) => '@' + a.account?.username).join(', ')}`, life: 4000 })
     tokenDialog.value = false
@@ -90,6 +96,7 @@ async function connectWithToken() {
     toast.add({ severity: 'error', summary: 'Token rejected', detail: String(e), life: 8000 })
   } finally {
     tokenValue.value = ''
+    tokenIgId.value = ''
     busy.value = false
   }
 }
@@ -331,6 +338,15 @@ onUnmounted(() => window.clearInterval(poll))
       <Select v-model="tokenType" :options="loginTypes" option-label="label" option-value="value" fluid />
       <Textarea v-model="tokenValue" rows="4" fluid placeholder="Paste the access token" class="pl-token-input"
         autocomplete="off" spellcheck="false" />
+      <template v-if="tokenType === 'FACEBOOK_LOGIN'">
+        <label for="pl-token-igid" class="pl-muted">
+          Instagram account ID (optional). Fill it in for a token from the App Dashboard's Unified Login page
+          (Use cases → Instagram API → Generate access tokens): the number shown under the account name. PageLens
+          then reads that account directly, without a Facebook Page.
+        </label>
+        <InputText id="pl-token-igid" v-model="tokenIgId" fluid inputmode="numeric" placeholder="e.g. 17841400000000000"
+          autocomplete="off" />
+      </template>
       <template #footer>
         <Button label="Cancel" severity="secondary" text @click="tokenDialog = false" />
         <Button label="Connect" icon="pi pi-check" :loading="busy" :disabled="!tokenValue.trim()" @click="connectWithToken" />

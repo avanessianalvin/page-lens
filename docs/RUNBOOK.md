@@ -1,3 +1,5 @@
+| Paste a token: "Cannot parse access token" under Instagram Login | The token starts with `EAA`, so it is a Facebook token. Choose Facebook Login. |
+| Paste a token: "No Instagram professional account is linked to a Facebook Page this token can see" | The token can't see any Page with a linked Instagram account. In Graph API Explorer, regenerate it and tick the Page (Edit previous settings). For a token from the Unified Login page (a system user token), also enter the Instagram account ID (META_CONNECT_GUIDE "Alternative"). |
 # PageLens Runbook
 
 First-time install: [SETUP.md](SETUP.md). All commands run from the repo root with `JAVA_HOME` pointing to JDK 21.

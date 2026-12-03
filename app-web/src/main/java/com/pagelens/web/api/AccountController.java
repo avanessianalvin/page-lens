@@ -52,11 +52,14 @@ public class AccountController {
     public record ConnectResponse(String authorizationUrl) {
     }
 
-    /** {@code accessToken} is never logged or echoed back. */
-    public record TokenConnectRequest(@NotNull LoginType loginType, @NotBlank String accessToken) {
+    /**
+     * {@code accessToken} is never logged or echoed back. {@code igUserId} is optional, Facebook Login only: it
+     * connects a Unified Login system user token directly, with no Page lookup.
+     */
+    public record TokenConnectRequest(@NotNull LoginType loginType, @NotBlank String accessToken, String igUserId) {
         @Override
         public String toString() {
-            return "TokenConnectRequest[loginType=" + loginType + "]";
+            return "TokenConnectRequest[loginType=" + loginType + ", igUserId=" + igUserId + "]";
         }
     }
 
@@ -109,7 +112,7 @@ public class AccountController {
     /** Fallback connect path: a token generated in the Meta App Dashboard. */
     @PostMapping("/connect-token")
     public List<AccountView> connectWithToken(@Valid @RequestBody TokenConnectRequest req) {
-        return connections.connectWithToken(req.loginType(), req.accessToken()).stream()
+        return connections.connectWithToken(req.loginType(), req.accessToken(), req.igUserId()).stream()
                 .map(a -> new AccountView(a, tokens.health(a.id()))).toList();
     }
 

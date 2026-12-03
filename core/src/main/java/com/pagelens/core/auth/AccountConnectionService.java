@@ -68,16 +68,60 @@ public class AccountConnectionService {
      * are exchanged for a long-lived one first.
      */
     public List<Account> connectWithToken(LoginType type, String accessToken) {
+        return connectWithToken(type, accessToken, null);
+    }
+
+    /**
+     * As {@link #connectWithToken(LoginType, String)}. With {@code igUserId} (Facebook Login only) the token is used
+     * as-is to read that Instagram account directly, with no Page lookup and no long-lived exchange. This is for the
+     * system user tokens from the App Dashboard's "Unified Login" page (API_NOTES "Verified 2026-12-03: system
+     * user tokens"): they never expire and are not tied to a Page.
+     */
+    public List<Account> connectWithToken(LoginType type, String accessToken, String igUserId) {
         requireDirect(type);
         String token = accessToken == null ? "" : accessToken.trim();
         if (token.isEmpty()) {
             throw new IllegalArgumentException("Token is empty");
         }
+        String igId = igUserId == null ? "" : igUserId.trim();
         if (type == LoginType.INSTAGRAM_LOGIN) {
+            if (!igId.isEmpty()) {
+                throw new IllegalArgumentException("An Instagram account ID is only used with Facebook Login tokens");
+            }
+            if (token.startsWith("EAA")) {
+                throw new IllegalArgumentException("This is a Facebook token (it starts with EAA); Instagram Login "
+                        + "tokens start with IG. Choose Facebook Login instead. For a token from the Unified Login "
+                        + "page, also enter the Instagram account ID shown next to the account.");
+            }
             return List.of(connectInstagram(new IssuedToken(token, "bearer", null, null, null), null, "pasted-token"));
+        }
+        if (!igId.isEmpty()) {
+            if (!igId.matches("\\d{5,25}")) {
+                throw new IllegalArgumentException("The Instagram account ID must be digits only, e.g. 17841400000000000");
+            }
+            return List.of(connectFacebookDirect(token, igId));
         }
         return connectFacebook(oauth.facebookLongLived(token), "pasted-token");
     }
+
+    /** A Facebook-type token that reads the Instagram account directly (no Page); used as-is, expiry unknown. */
+    private Account connectFacebookDirect(String token, String igUserId) {
+        IgProfile profile = api.profile(new AccountRef(null, igUserId, LoginType.FACEBOOK_LOGIN, token));
+        String username = profile.username();
+        if (username == null || username.isBlank()) {
+            throw new IllegalStateException("Instagram returned no username for account " + igUserId
+                    + "; check the ID and that the token has instagram_basic");
+        }
+        long id = accounts.upsertConnected(igUserId, LoginType.FACEBOOK_LOGIN, null, username);
+        accounts.updateProfile(id, profile);
+        tokens.store(id, new IssuedToken(token, "bearer", null, igUserId, null), DIRECT_SCOPES);
+        audit.record(Actor.UI, "account.connect", "@" + username, "facebook_login via pasted-token (direct, no page)",
+                false, "ok");
+        return accounts.findById(id).orElseThrow();
+    }
+
+    /** Recorded for direct tokens; Meta's debugger lists the real grants. */
+    static final String DIRECT_SCOPES = "direct-token";
 
     /** Meta connections only: WINDSOR and IMPORT accounts are added from Accounts → Add from Windsor.ai / Import CSV. */
     private static void requireDirect(LoginType type) {
@@ -116,8 +160,9 @@ public class AccountConnectionService {
     private List<Account> connectFacebook(IssuedToken userToken, String via) {
         List<LinkedIgAccount> linked = oauth.facebookLinkedAccounts(userToken.accessToken());
         if (linked.isEmpty()) {
-            throw new IllegalStateException("No Instagram professional account is linked to a Facebook Page you manage. "
-                    + "Link the account to a Page, or connect it with Instagram Login instead.");
+            throw new IllegalStateException("No Instagram professional account is linked to a Facebook Page this "
+                    + "token can see. Re-generate the token and tick the Page, connect with Instagram Login, or, for a "
+                    + "token from the App Dashboard's Unified Login page, also enter the Instagram account ID.");
         }
         List<Account> out = new ArrayList<>();
         String scopes = String.join(",", MetaOAuthClient.FACEBOOK_SCOPES);

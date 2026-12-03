@@ -206,6 +206,35 @@ class SyncServiceTest {
         assertThat(jdbc.sql("SELECT expires_at IS NOT NULL FROM ig_token").query(Boolean.class).single()).isTrue();
     }
 
+    @Test
+    void systemUserTokenConnectsDirectlyByInstagramIdWithoutPageOrExchange() {
+        fake.onFixture("GET", "/v27.0/17841400000000099", "fb-ig-user.json");
+
+        var connected = connections.connectWithToken(LoginType.FACEBOOK_LOGIN, " TEST-SYSTEM-TOKEN ", "17841400000000099");
+
+        assertThat(connected).singleElement().satisfies(a -> {
+            assertThat(a.loginType()).isEqualTo(LoginType.FACEBOOK_LOGIN);
+            assertThat(a.igUserId()).isEqualTo("17841400000000099");
+            assertThat(a.facebookPageId()).isNull();
+            assertThat(a.followersCount()).isEqualTo(5000L);
+        });
+        assertThat(fake.requests("/v27.0/me/accounts")).isEmpty();
+        assertThat(fake.requests("/v27.0/oauth/access_token")).isEmpty();
+        assertThat(jdbc.sql("SELECT expires_at IS NULL FROM ig_token").query(Boolean.class).single()).isTrue();
+        assertThat(tokenService.ref(connected.getFirst()).accessToken()).isEqualTo("TEST-SYSTEM-TOKEN");
+    }
+
+    @Test
+    void pastedTokenArgumentsAreCheckedBeforeAnyCall() {
+        assertThatThrownBy(() -> connections.connectWithToken(LoginType.INSTAGRAM_LOGIN, "EAATEST-TOKEN-123"))
+                .hasMessageContaining("Choose Facebook Login");
+        assertThatThrownBy(() -> connections.connectWithToken(LoginType.INSTAGRAM_LOGIN, "TEST-TOKEN-123", "1784"))
+                .hasMessageContaining("only used with Facebook Login");
+        assertThatThrownBy(() -> connections.connectWithToken(LoginType.FACEBOOK_LOGIN, "TEST-TOKEN-123", "../me"))
+                .hasMessageContaining("digits only");
+        assertThat(fake.requests("/v27.0/me")).isEmpty();
+    }
+
     // ------------------------------------------------------------------------------------------ helpers
 
     @Autowired
