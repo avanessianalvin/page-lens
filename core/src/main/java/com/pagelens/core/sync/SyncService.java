@@ -59,7 +59,15 @@ import tools.jackson.databind.node.ObjectNode;
 @Service
 public class SyncService {
 
-    public enum JobType { FULL, BACKFILL, STORIES }
+    /**
+     * FULL: the regular sync. BACKFILL: everything, all pages. STORIES: live stories only. INSIGHTS: insights of
+     * every post (up to 500, least recently refreshed first), nothing else; for when Meta adds a metric.
+     */
+    public enum JobType { FULL, BACKFILL, STORIES, INSIGHTS }
+
+    /** Result of refreshing one post: items stored (details, snapshot, comments) and step errors. */
+    public record PostRefresh(long postId, int items, List<String> errors) {
+    }
 
     public enum Trigger { UI, MCP, SCHEDULER }
 
@@ -246,6 +254,7 @@ public class SyncService {
                 case FULL -> full(run, false);
                 case BACKFILL -> full(run, true);
                 case STORIES -> stories(run);
+                case INSIGHTS -> allInsights(run);
             }
         } catch (RuntimeException e) {
             run.errors.add("unexpected: " + e);
@@ -303,12 +312,8 @@ public class SyncService {
         int olderLimit = backfill || firstSync ? BACKFILL_INSIGHTS_LIMIT : props.olderRefreshBatch();
         targets.addAll(media.staleOlderPosts(run.account.id(), now.minus(days(props.recentDays())),
                 now.minus(days(props.olderRefreshDays())), olderLimit));
-        for (int i = 0; i < targets.size(); i++) {
-            run.progress("insights", i, targets.size());
-            SyncCandidate c = targets.get(i);
-            if (!run.step("insights " + c.igMediaId(), () -> syncMediaInsights(run, c, now))) {
-                return;
-            }
+        if (!refreshInsights(run, targets, now)) {
+            return;
         }
 
         List<SyncCandidate> commentTargets = media.recentPosts(run.account.id(), now.minus(days(props.commentDays())));
@@ -334,6 +339,59 @@ public class SyncService {
             return;
         }
         cacheMedia(run, false);
+    }
+
+    /** Insights for each target, with progress. Returns false if the run must stop. */
+    private boolean refreshInsights(Run run, List<SyncCandidate> targets, Instant now) {
+        for (int i = 0; i < targets.size(); i++) {
+            run.progress("insights", i, targets.size());
+            SyncCandidate c = targets.get(i);
+            if (!run.step("insights " + c.igMediaId(), () -> syncMediaInsights(run, c, now))) {
+                return false;
+            }
+        }
+        run.progress("insights", targets.size(), targets.size());
+        return true;
+    }
+
+    /** JobType.INSIGHTS: every non-story post, least recently refreshed first (a second run continues past 500). */
+    private void allInsights(Run run) {
+        Instant now = clock.instant();
+        List<SyncCandidate> targets = media.staleOlderPosts(run.account.id(), now.plus(days(1)), now,
+                BACKFILL_INSIGHTS_LIMIT);
+        refreshInsights(run, targets, now);
+    }
+
+    /**
+     * Re-reads one post now: its details (caption, counts, links), lifetime insights and comments. Synchronous, a
+     * few Graph calls; no sync_run row, so it also works while a sync runs (writes are upserts). Media cache is
+     * left to its own actions. An invalid token marks the account NEEDS_RECONNECT, as in a sync.
+     */
+    public PostRefresh refreshPost(long mediaId) {
+        MediaRepository.Post p = media.findPost(mediaId)
+                .orElseThrow(() -> new IllegalArgumentException("Unknown post " + mediaId));
+        Account account = accounts.findById(p.accountId())
+                .orElseThrow(() -> new IllegalArgumentException("Unknown account " + p.accountId()));
+        AccountRef ref = tokens.ref(account);
+        Run run = new Run(-1, account, ref); // runId -1: progress updates match no row
+        Instant now = clock.instant();
+        try (var ignored = CorrelationId.open("post")) {
+            run.step("details", () -> {
+                IgMedia m = api.mediaById(ref, p.igMediaId());
+                media.upsert(account.id(), m, p.story(), json.writeValueAsString(m.raw()));
+                run.items++;
+            });
+            MediaRepository.Post fresh = media.findPost(mediaId).orElse(p);
+            SyncCandidate c = new SyncCandidate(p.id(), p.igMediaId(), fresh.productType(), p.story(), p.postedAt(),
+                    p.lastInsightsAt());
+            run.step("insights", () -> syncMediaInsights(run, c, now));
+            if (!p.story()) {
+                run.step("comments", () -> syncComments(run, c, now));
+            }
+            log.info("Post {} of @{} refreshed: {} items, {} errors", mediaId, account.username(), run.items,
+                    run.errors.size());
+        }
+        return new PostRefresh(mediaId, run.items, List.copyOf(run.errors));
     }
 
     /** Last step: metrics first, so a rate limit hits the optional media downloads, not the insights. */

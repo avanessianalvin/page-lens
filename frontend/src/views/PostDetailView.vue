@@ -14,6 +14,7 @@ import { formatDateTime, formatDuration, formatNumber } from '@/format'
 import { assetUrl, postImage, videoClock } from '@/media'
 import { copyText, deleteVideo, formatBytes } from '@/mediaCache'
 import { METRIC_ICONS } from '@/metrics'
+import { refreshPost } from '@/postActions'
 import HoverPreview from '@/components/HoverPreview.vue'
 import { useHoverPreview } from '@/composables/useHoverPreview'
 import { useConfirm } from 'primevue/useconfirm'
@@ -89,6 +90,20 @@ function removeVideo() {
 }
 
 /** After a media action: the post (badges) and its media panel. */
+const refreshing = ref(false)
+
+/** Re-reads this post from Instagram, then reloads everything shown here. */
+async function refreshFromInstagram() {
+  refreshing.value = true
+  try {
+    await refreshPost(Number(props.id), toast)
+    await reload()
+    await loadComments()
+  } finally {
+    refreshing.value = false
+  }
+}
+
 async function reload() {
   detail.value = await call(api.GET('/api/posts/{id}', { params: { path: { id: Number(props.id) } } }))
   media.value = await call(api.GET('/api/posts/{id}/media', { params: { path: { id: Number(props.id) } } }))
@@ -136,7 +151,13 @@ onMounted(async () => {
             </a>
           </div>
           <p class="pl-text" dir="auto">{{ post.caption || '(no caption)' }}</p>
-          <span class="pl-muted pl-time">Insights updated {{ formatDateTime(post.lastInsightsAt) }}</span>
+          <div class="pl-refresh-row">
+            <span class="pl-muted pl-time">Insights updated {{ formatDateTime(post.lastInsightsAt) }}</span>
+            <Button v-tooltip.top="'Re-read this post from Instagram now: details, insights and comments'"
+              label="Refresh" icon="pi pi-replay" size="small" text :loading="refreshing"
+              :disabled="refreshing"
+              @click="refreshFromInstagram" />
+          </div>
           <p class="pl-muted pl-gap">
             To edit the caption or delete this post, use the Instagram app. Instagram's API doesn't support caption
             edits, and post deletion isn't enabled in PageLens.
@@ -307,6 +328,11 @@ h2 {
 .pl-head {
   display: flex;
   gap: 1.25rem;
+}
+.pl-refresh-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
 }
 .pl-cover {
   width: 160px;

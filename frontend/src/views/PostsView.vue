@@ -242,7 +242,7 @@ function pollQueue() {
       <Column header="Media" style="width: 190px">
         <template #body="{ data }">
           <MediaCacheCell :post-id="data.id" :cache="data.cache" :media-type="data.mediaType" :last="last"
-            :permalink="data.permalink" @changed="load" />
+            :permalink="data.permalink" refreshable @changed="load" />
         </template>
       </Column>
       <template #empty><span class="pl-muted">No posts match. Run a sync from Accounts if this is new.</span></template>

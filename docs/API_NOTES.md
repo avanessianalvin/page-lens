@@ -251,6 +251,10 @@ Sources: [Media insights reference](https://developers.facebook.com/docs/instagr
 - **PageLens:** `reposts` is requested for FEED, REELS and STORY (`instagram-metrics.yml`) and stored in the snapshot column `reposts` (V7), so the posts list can sort by it. If a media item rejects it, the usual fallback records it as unsupported, never 0.
 - Still to check live: that both accounts return it, including carousels.
 
+## Verified 2026-12-04: single-post refresh
+
+- The per-post Refresh reads `GET /{ig-media-id}?fields=id,caption,media_type,media_product_type,permalink,thumbnail_url,media_url,timestamp,like_count,comments_count,shortcode`: the IG Media node with the same fields as the `/{ig-user-id}/media` edge (IG Media reference, read 2026-12-03 for the media cache). It retries with the minimal field set if Meta rejects a field. Both login types. Then the usual `/{ig-media-id}/insights` and `/{ig-media-id}/comments` calls.
+
 ## Still to verify (needs a live account)
 
 - [ ] **Windsor:** each field group (profile, daily, daily totals, media, comments, stories, audience) works with a real key; `date` on daily rows is the metric day; the API works on the free plan.

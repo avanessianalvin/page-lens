@@ -101,6 +101,12 @@ class PageLensSourcesApiTest {
                 .hasStatusOk().bodyJson().extractingPath("$.posts").isEqualTo(1);
         assertThat(jdbc.sql("SELECT reach FROM media_insight_snapshot").query(Long.class).single()).isEqualTo(1500L);
 
+        // Refreshing one post needs Instagram: refused readably for an imported (read-only) account; 404 if unknown.
+        long postId = jdbc.sql("SELECT id FROM media").query(Long.class).single();
+        assertThat(mvc.post().uri("/api/posts/" + postId + "/refresh").with(OWNER).with(csrf()))
+                .hasStatus(422).bodyJson().extractingPath("$.detail").asString().contains("read-only");
+        assertThat(mvc.post().uri("/api/posts/999999/refresh").with(OWNER).with(csrf())).hasStatus(404);
+
         MockMultipartFile wrong = new MockMultipartFile("file", "x.csv", "text/csv", "a,b\n1,2\n".getBytes(StandardCharsets.UTF_8));
         assertThat(mvc.post().uri("/api/sources/import/business-suite").multipart().file(wrong).with(OWNER).with(csrf()))
                 .hasStatus(400).bodyJson().extractingPath("$.detail").asString().contains("Post ID");

@@ -41,9 +41,11 @@ The dashboard listens on `http://127.0.0.1:8080` only. Only app-web runs schedul
 
 ## Syncing
 
-- **Sync now**: Accounts page, or `POST /api/accounts/{id}/sync?job=FULL|BACKFILL|STORIES`. One run per account at a time, across processes (409 if one is running).
+- **Sync now**: Accounts page, or `POST /api/accounts/{id}/sync?job=FULL|BACKFILL|STORIES|INSIGHTS`. One run per account at a time, across processes (409 if one is running). While it runs, the account card shows a progress bar (phase and done/total, from `sync_run.progress_*`).
 - **FULL** (scheduled, `PAGELENS_SYNC_CRON`): profile + follower snapshot, new posts, insights for posts < 7 days (and up to 25 stale older posts), comments for posts < 14 days, the last 3 days of account metrics, audience once a day.
 - **BACKFILL**: every post Meta returns (max 10K), insights for up to 500 posts without any, 90 days of account metrics. A new account's first FULL sync behaves like this automatically.
+- **INSIGHTS** (Accounts → **Refresh insights**): insights of every post, up to 500 per run, least recently refreshed first; nothing else. Use it after adding a metric to `instagram-metrics.yml`, since FULL only refreshes recent posts plus 25 stale older ones.
+- **One post**: Posts row replay icon or Post detail → **Refresh** (`POST /api/posts/{id}/refresh`): details, insights and comments of that post, right away; works during a sync.
 - **STORIES** (`PAGELENS_STORIES_CRON`, every 3 h): live stories and their insights. Shows `SKIPPED` if Meta refuses the stories edge for the account (expected for some Instagram Login accounts).
 - Run outcomes: `SUCCEEDED`, `PARTIAL` (some steps failed; see the error text), `FAILED` (token invalid, rate-limited, or crashed), `SKIPPED`.
 - **Media cache** (last step of FULL; also in STORIES while stories are live). It keeps local copies of the latest posts (Settings → Media cache, default 50 per account): photos, video covers, a frame at each scene change, and every carousel item. One Graph call per post for fresh links; the files come from Meta's CDN.

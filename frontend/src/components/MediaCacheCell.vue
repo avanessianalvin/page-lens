@@ -4,6 +4,7 @@ import Button from 'primevue/button'
 import Tag from 'primevue/tag'
 import { useConfirm } from 'primevue/useconfirm'
 import { useToast } from 'primevue/usetoast'
+import { refreshPost } from '@/postActions'
 import type { Schemas } from '@/api/client'
 import { cachePost, clearPost, contentBadges, isWithheld, keepVideo, statusBadge } from '@/mediaCache'
 
@@ -19,12 +20,24 @@ const props = defineProps<{
   last: number | null
   /** Instagram link of the post; shows an "Open on Instagram" icon first in the action row. */
   permalink?: string | null
+  /** Show a "Refresh post from Instagram" icon (details, insights, comments). */
+  refreshable?: boolean
 }>()
 const emit = defineEmits<{ changed: [] }>()
 
 const toast = useToast()
 const confirm = useConfirm()
-const busy = ref<'cache' | 'video' | 'clear' | null>(null)
+const busy = ref<'cache' | 'video' | 'clear' | 'refresh' | null>(null)
+
+async function refresh() {
+  busy.value = 'refresh'
+  try {
+    await refreshPost(props.postId, toast)
+    emit('changed')
+  } finally {
+    busy.value = null
+  }
+}
 
 const status = computed(() => statusBadge(props.cache, props.last))
 const content = computed(() => contentBadges(props.cache))
@@ -81,8 +94,11 @@ function doClear() {
     <div class="pl-mc-actions">
       <a v-if="permalink" v-tooltip.top="'Open on Instagram'" :href="permalink" target="_blank" rel="noopener noreferrer"
         class="pl-mc-link" aria-label="Open on Instagram"><i class="pi pi-instagram" /></a>
+      <Button v-if="refreshable" v-tooltip.top="'Refresh this post from Instagram (details, insights, comments)'"
+        icon="pi pi-replay" text rounded size="small" :loading="busy === 'refresh'" :disabled="busy != null"
+        aria-label="Refresh post" @click.stop="refresh" />
       <Button v-tooltip.top="tried ? 'Re-cache now (replaces images and frames; a kept video stays)' : 'Cache now'"
-        :icon="tried ? 'pi pi-refresh' : 'pi pi-cloud-download'" text rounded size="small"
+        :icon="tried ? 'pi pi-images' : 'pi pi-cloud-download'" text rounded size="small"
         :loading="busy === 'cache'" :disabled="busy != null" :aria-label="tried ? 'Re-cache' : 'Cache'" @click="doCache" />
       <span v-if="isVideo && !hasVideo"
         v-tooltip.top="withheld ? 'Meta withholds this video (copyrighted audio): it can’t be downloaded' : 'Download and keep the original video'">

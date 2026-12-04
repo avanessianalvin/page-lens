@@ -100,6 +100,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/posts/{id}/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["refresh"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/posts/{id}/media/video": {
         parameters: {
             query?: never;
@@ -913,6 +929,13 @@ export interface components {
             size?: number;
             originalName?: string;
         };
+        PostRefresh: {
+            /** Format: int64 */
+            postId?: number;
+            /** Format: int32 */
+            items?: number;
+            errors?: string[];
+        };
         AssetView: {
             /** Format: int64 */
             id?: number;
@@ -1714,6 +1737,28 @@ export interface operations {
             };
         };
     };
+    refresh: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PostRefresh"];
+                };
+            };
+        };
+    };
     keepVideo: {
         parameters: {
             query?: never;
@@ -1963,7 +2008,7 @@ export interface operations {
     syncNow: {
         parameters: {
             query?: {
-                job?: "FULL" | "BACKFILL" | "STORIES";
+                job?: "FULL" | "BACKFILL" | "STORIES" | "INSIGHTS";
             };
             header?: never;
             path: {

@@ -5,6 +5,7 @@ import java.util.List;
 
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -33,9 +34,12 @@ public class PostController {
     private final CommentRepository comments;
     private final AccountRepository accounts;
     private final PageLensProperties props;
+    private final com.pagelens.core.sync.SyncService sync;
 
     public PostController(MediaRepository media, InsightRepository insights, CommentRepository comments,
-                          AccountRepository accounts, PageLensProperties props) {
+                          AccountRepository accounts, PageLensProperties props,
+                          com.pagelens.core.sync.SyncService sync) {
+        this.sync = sync;
         this.media = media;
         this.insights = insights;
         this.comments = comments;
@@ -75,6 +79,16 @@ public class PostController {
         Post post = media.findPost(id).orElseThrow(() -> new NotFoundException("Post " + id));
         String username = accounts.findById(post.accountId()).map(AccountRepository.Account::username).orElse(null);
         return new PostDetail(post, username, insights.history(id));
+    }
+
+    /**
+     * Re-reads one post from Instagram now: details, insights and comments (not the media cache). Returns what was
+     * stored and any step errors; 422 for read-only (Windsor, CSV import) accounts or an invalid token.
+     */
+    @PostMapping("/posts/{id}/refresh")
+    public com.pagelens.core.sync.SyncService.PostRefresh refresh(@PathVariable long id) {
+        media.findPost(id).orElseThrow(() -> new NotFoundException("Post " + id));
+        return sync.refreshPost(id);
     }
 
     @GetMapping("/posts/{id}/comments")

@@ -142,6 +142,19 @@ async function connectWithToken() {
   }
 }
 
+/** Re-reads the insights of every post (up to 500 per run), e.g. after Meta adds a metric. */
+function refreshInsights(account: Schemas['Account']) {
+  confirm.require({
+    header: 'Refresh all insights?',
+    message: 'This re-reads the insights of all posts of @' + account.username + ' from Instagram (up to 500 per run, '
+      + 'least recently updated first), one request per post. It takes a few minutes; the progress shows here. '
+      + 'Nothing is deleted: each post gets a new snapshot, and its history is kept.',
+    acceptLabel: 'Refresh',
+    rejectLabel: 'Cancel',
+    accept: () => syncNow(account.id!, false, 'INSIGHTS'),
+  })
+}
+
 async function syncAll() {
   const res = await call(api.POST('/api/accounts/sync-all'))
   toast.add({
@@ -153,11 +166,11 @@ async function syncAll() {
   await loadRuns()
 }
 
-async function syncNow(id: number, quiet = false) {
+async function syncNow(id: number, quiet = false, job: 'FULL' | 'INSIGHTS' = 'FULL') {
   starting.value.add(id)
   try {
-    await call(api.POST('/api/accounts/{id}/sync', { params: { path: { id } } }))
-    if (!quiet) toast.add({ severity: 'info', summary: 'Sync started', life: 3000 })
+    await call(api.POST('/api/accounts/{id}/sync', { params: { path: { id }, query: { job } } }))
+    if (!quiet) toast.add({ severity: 'info', summary: job === 'INSIGHTS' ? 'Insights refresh started' : 'Sync started', life: 3000 })
     await loadRuns()
   } catch (e) {
     toast.add({ severity: 'warn', summary: 'Sync not started', detail: String(e), life: 5000 })
@@ -340,6 +353,10 @@ onUnmounted(() => window.clearInterval(poll))
           :disabled="isSyncing(item.account?.id) || item.account?.status !== 'ACTIVE' || item.account?.loginType === 'IMPORT'"
           :title="item.account?.loginType === 'IMPORT' ? 'Imported accounts are updated by importing a new CSV' : ''"
           @click="syncNow(item.account!.id!)" />
+        <Button v-tooltip.left="'Re-read the insights of every post, e.g. after Meta adds a new metric'"
+          label="Refresh insights" icon="pi pi-chart-line" size="small" severity="secondary" outlined
+          :disabled="isSyncing(item.account?.id) || item.account?.status !== 'ACTIVE' || item.account?.loginType === 'IMPORT' || item.account?.loginType === 'WINDSOR'"
+          @click="refreshInsights(item.account!)" />
         <Button label="Posts" icon="pi pi-images" size="small" severity="secondary" outlined
           @click="store.select(item.account!.id!); router.push('/posts')" />
         <Button label="Disconnect" icon="pi pi-trash" size="small" severity="danger" text

@@ -131,6 +131,42 @@ class SyncServiceTest {
     }
 
     @Test
+    void insightsJobRefreshesEveryPostAndOnePostCanBeRefreshedAlone() {
+        stubInstagramAccount();
+        long id = connectInstagram();
+        assertThat(sync.run(id, JobType.FULL, Trigger.UI)).isEqualTo(Status.SUCCEEDED);
+        long snapshots = count("media_insight_snapshot");
+        long comments = count("comment");
+
+        // INSIGHTS: all 3 posts, the old one too (a FULL run skips it until it is stale), and nothing else.
+        assertThat(sync.run(id, JobType.INSIGHTS, Trigger.UI)).isEqualTo(Status.SUCCEEDED);
+        assertThat(count("media_insight_snapshot")).isEqualTo(snapshots + 3);
+        var progress = syncRuns.recent(id, 1).getFirst();
+        assertThat(progress.jobType()).isEqualTo("INSIGHTS");
+        assertThat(progress.progressPhase()).isEqualTo("insights");
+        assertThat(progress.progressDone()).isEqualTo(3);
+        assertThat(progress.progressTotal()).isEqualTo(3);
+
+        // One post: fresh details, a new snapshot, comments; no sync_run row.
+        fake.onJson("GET", "/v27.0/18000000000000003", """
+                {"id":"18000000000000003","caption":"Edited caption","media_type":"VIDEO","media_product_type":"REELS",
+                 "like_count":99,"comments_count":2,"timestamp":"%s"}
+                """.formatted(IG_TS.format(Instant.now().minus(1, ChronoUnit.DAYS))));
+        long postId = jdbc.sql("SELECT id FROM media WHERE ig_media_id = '18000000000000003'").query(Long.class).single();
+        long runsBefore = count("sync_run");
+        var r = sync.refreshPost(postId);
+        assertThat(r.errors()).isEmpty();
+        assertThat(r.items()).isGreaterThanOrEqualTo(2);
+        assertThat(jdbc.sql("SELECT caption FROM media WHERE id = :id").param("id", postId).query(String.class).single())
+                .isEqualTo("Edited caption");
+        assertThat(jdbc.sql("SELECT like_count FROM media WHERE id = :id").param("id", postId).query(Long.class).single())
+                .isEqualTo(99L);
+        assertThat(count("media_insight_snapshot")).isEqualTo(snapshots + 4);
+        assertThat(count("comment")).isEqualTo(comments); // same threads, upserted
+        assertThat(count("sync_run")).isEqualTo(runsBefore);
+    }
+
+    @Test
     void progressIsReadBackAndOnlyWrittenWhileRunning() {
         stubInstagramAccount();
         long id = connectInstagram();

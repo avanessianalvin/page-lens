@@ -98,6 +98,14 @@ public class InstagramApi {
         }
     }
 
+    /**
+     * One media item with the same fields as the /media edge (the IG Media node, as in mediaLinks; API_NOTES
+     * "Verified 2026-12-04: single-post refresh"). Used by the per-post refresh.
+     */
+    public IgMedia mediaById(AccountRef a, String mediaId) {
+        return toMedia(withFieldFallback(a, "/" + mediaId, MEDIA_FIELDS, MEDIA_FIELDS_MINIMAL, Map.of()));
+    }
+
     /** Currently live stories (24 h). Meta documents this edge for Facebook Login; Instagram Login may refuse it. */
     public List<IgMedia> stories(AccountRef a) {
         JsonNode page = withFieldFallback(a, "/" + a.igUserId() + "/stories", MEDIA_FIELDS, MEDIA_FIELDS_MINIMAL,
