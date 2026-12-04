@@ -46,12 +46,14 @@ public class PostController {
     /**
      * Posts for an account. {@code from}/{@code to} are calendar days in the owner's time zone (inclusive).
      * {@code type} matches product type (FEED, REELS, STORY) or media type (IMAGE, VIDEO, CAROUSEL_ALBUM).
+     * {@code cache} filters by media cache state (CACHED, PARTIAL, NOT_CACHED, FAILED, UNAVAILABLE, HAS_VIDEO).
      */
     @GetMapping("/accounts/{id}/posts")
     public Page<Post> list(@PathVariable long id,
                            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
                            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
                            @RequestParam(required = false) String type,
+                           @RequestParam(required = false) String cache,
                            @RequestParam(defaultValue = "posted_at") String sort,
                            @RequestParam(defaultValue = "desc") String dir,
                            @RequestParam(defaultValue = "0") int page,
@@ -65,7 +67,7 @@ public class PostController {
         return media.query(new PostQuery(id,
                 from == null ? null : from.atStartOfDay(zone).toInstant(),
                 to == null ? null : to.plusDays(1).atStartOfDay(zone).toInstant(),
-                type, sort, "asc".equalsIgnoreCase(dir), pageSize, Math.max(page, 0) * pageSize));
+                type, sort, "asc".equalsIgnoreCase(dir), pageSize, Math.max(page, 0) * pageSize, cache));
     }
 
     @GetMapping("/posts/{id}")

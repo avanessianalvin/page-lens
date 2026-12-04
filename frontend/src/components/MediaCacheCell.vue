@@ -1,0 +1,119 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import Button from 'primevue/button'
+import Tag from 'primevue/tag'
+import { useConfirm } from 'primevue/useconfirm'
+import { useToast } from 'primevue/usetoast'
+import type { Schemas } from '@/api/client'
+import { cachePost, clearPost, contentBadges, isWithheld, keepVideo, statusBadge } from '@/mediaCache'
+
+/**
+ * A post's media cache state as badges, plus small icon buttons: Cache / Re-cache, Keep original video, Delete
+ * cache. Used in each Posts row; clicks don't open the post. Emits `changed` after an action so the parent reloads.
+ */
+const props = defineProps<{
+  postId: number
+  cache?: Schemas['CacheSummary'] | null
+  mediaType?: string | null
+  /** The "latest N posts" sync setting, to tell "next sync" from "not cached". */
+  last: number | null
+}>()
+const emit = defineEmits<{ changed: [] }>()
+
+const toast = useToast()
+const confirm = useConfirm()
+const busy = ref<'cache' | 'video' | 'clear' | null>(null)
+
+const status = computed(() => statusBadge(props.cache, props.last))
+const content = computed(() => contentBadges(props.cache))
+const stored = computed(() => {
+  const c = props.cache
+  return !!c && ((c.images ?? 0) + (c.covers ?? 0) + (c.frames ?? 0) > 0 || c.videoAssetId != null)
+})
+const tried = computed(() => props.cache?.status != null && props.cache.status !== 'PENDING')
+const isVideo = computed(() => props.mediaType === 'VIDEO')
+const withheld = computed(() => isWithheld(props.cache))
+const hasVideo = computed(() => props.cache?.videoAssetId != null)
+
+async function run(kind: 'cache' | 'video' | 'clear', action: () => Promise<unknown>, done: string) {
+  busy.value = kind
+  try {
+    await action()
+    toast.add({ severity: 'success', summary: done, life: 2500 })
+    emit('changed')
+  } catch (e) {
+    toast.add({ severity: 'error', summary: 'Media cache', detail: String(e), life: 8000 })
+    emit('changed') // the post may now show FAILED
+  } finally {
+    busy.value = null
+  }
+}
+
+function doCache() {
+  run('cache', () => cachePost(props.postId), tried.value ? 'Re-cached' : 'Cached')
+}
+
+function doVideo() {
+  run('video', () => keepVideo(props.postId), 'Original video kept')
+}
+
+function doClear() {
+  confirm.require({
+    header: 'Delete cached media?',
+    message: 'Deletes this post’s cached images, frames and kept video. Syncs won’t cache it again until you click Cache.',
+    icon: 'pi pi-trash',
+    acceptProps: { label: 'Delete', severity: 'danger' },
+    rejectProps: { label: 'Cancel', severity: 'secondary', text: true },
+    accept: () => run('clear', () => clearPost(props.postId), 'Cache deleted'),
+  })
+}
+</script>
+
+<template>
+  <div class="pl-mc" @click.stop>
+    <div class="pl-mc-badges">
+      <Tag v-tooltip.top="status.tooltip" :value="status.label" :icon="status.icon" :severity="status.severity" class="pl-mc-tag" />
+      <Tag v-for="b in content" :key="b.icon" v-tooltip.top="b.tooltip" :value="b.label" :icon="b.icon"
+        :severity="b.severity" class="pl-mc-tag" />
+    </div>
+    <div class="pl-mc-actions">
+      <Button v-tooltip.top="tried ? 'Re-cache now (replaces images and frames; a kept video stays)' : 'Cache now'"
+        :icon="tried ? 'pi pi-refresh' : 'pi pi-cloud-download'" text rounded size="small"
+        :loading="busy === 'cache'" :disabled="busy != null" :aria-label="tried ? 'Re-cache' : 'Cache'" @click="doCache" />
+      <span v-if="isVideo && !hasVideo"
+        v-tooltip.top="withheld ? 'Meta withholds this video (copyrighted audio): it can’t be downloaded' : 'Download and keep the original video'">
+        <Button icon="pi pi-video" text rounded size="small" :loading="busy === 'video'" :disabled="busy != null || withheld"
+          aria-label="Keep original video" @click="doVideo" />
+      </span>
+      <Button v-if="stored" v-tooltip.top="'Delete this post’s cached media'" icon="pi pi-trash" text rounded
+        size="small" severity="danger" :loading="busy === 'clear'" :disabled="busy != null" aria-label="Delete cache"
+        @click="doClear" />
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.pl-mc {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  cursor: default;
+}
+.pl-mc-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+.pl-mc-tag {
+  font-size: 0.7rem;
+  padding: 0.1rem 0.4rem;
+}
+.pl-mc-actions {
+  display: flex;
+  gap: 0;
+}
+.pl-mc-actions :deep(.p-button) {
+  width: 1.9rem;
+  height: 1.9rem;
+}
+</style>

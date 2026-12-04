@@ -100,6 +100,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/posts/{id}/media/video": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["keepVideo"];
+        delete: operations["deleteVideo"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/posts/{id}/media/cache": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["cachePost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/media-cache/retry-failed": {
         parameters: {
             query?: never;
@@ -111,6 +143,22 @@ export interface paths {
         put?: never;
         post: operations["retryFailed"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/media-cache/queue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["queueStatus"];
+        put?: never;
+        post: operations["enqueue"];
+        delete: operations["stopQueue"];
         options?: never;
         head?: never;
         patch?: never;
@@ -398,7 +446,7 @@ export interface paths {
         get: operations["postMedia"];
         put?: never;
         post?: never;
-        delete?: never;
+        delete: operations["clearPost"];
         options?: never;
         head?: never;
         patch?: never;
@@ -865,6 +913,61 @@ export interface components {
             size?: number;
             originalName?: string;
         };
+        AssetView: {
+            /** Format: int64 */
+            id?: number;
+            kind?: string;
+            /** Format: int32 */
+            itemIndex?: number;
+            /** Format: int32 */
+            frameIndex?: number;
+            /** Format: int64 */
+            positionMs?: number;
+            /** Format: int32 */
+            width?: number;
+            /** Format: int32 */
+            height?: number;
+            /** Format: int64 */
+            bytes?: number;
+            file?: string;
+        };
+        PostMedia: {
+            status?: string;
+            note?: string;
+            /** Format: date-time */
+            cachedAt?: string;
+            assets?: components["schemas"]["AssetView"][];
+            video?: components["schemas"]["VideoView"];
+            folder?: string;
+            videoPost?: boolean;
+            videoWithheld?: boolean;
+        };
+        VideoView: {
+            /** Format: int64 */
+            id?: number;
+            /** Format: int64 */
+            bytes?: number;
+            /** Format: int64 */
+            durationMs?: number;
+            file?: string;
+            /** Format: date-time */
+            fetchedAt?: string;
+        };
+        QueueRequest: {
+            postIds?: number[];
+        };
+        QueueStatus: {
+            running?: boolean;
+            /** Format: int32 */
+            queued?: number;
+            /** Format: int32 */
+            done?: number;
+            /** Format: int32 */
+            failed?: number;
+            /** Format: int64 */
+            currentPostId?: number;
+            errors?: string[];
+        };
         ReplyRequest: {
             message?: string;
             dryRun?: boolean;
@@ -1022,6 +1125,26 @@ export interface components {
             /** Format: int64 */
             durationSeconds?: number;
         };
+        CacheSummary: {
+            status?: string;
+            error?: string;
+            /** Format: date-time */
+            cachedAt?: string;
+            /** Format: int32 */
+            images?: number;
+            /** Format: int32 */
+            covers?: number;
+            /** Format: int32 */
+            frames?: number;
+            /** Format: int64 */
+            videoAssetId?: number;
+            /** Format: int64 */
+            videoBytes?: number;
+            /** Format: int64 */
+            videoDurationMs?: number;
+            /** Format: int64 */
+            newerPosts?: number;
+        };
         Post: {
             /** Format: int64 */
             id?: number;
@@ -1046,6 +1169,7 @@ export interface components {
             latest?: components["schemas"]["Snapshot"];
             /** Format: int64 */
             coverAssetId?: number;
+            cache?: components["schemas"]["CacheSummary"];
         };
         PostDetail: {
             post?: components["schemas"]["Post"];
@@ -1076,28 +1200,6 @@ export interface components {
             /** Format: int64 */
             avgWatchTimeMs?: number;
             extraMetrics?: string;
-        };
-        AssetView: {
-            /** Format: int64 */
-            id?: number;
-            kind?: string;
-            /** Format: int32 */
-            itemIndex?: number;
-            /** Format: int32 */
-            frameIndex?: number;
-            /** Format: int64 */
-            positionMs?: number;
-            /** Format: int32 */
-            width?: number;
-            /** Format: int32 */
-            height?: number;
-        };
-        PostMedia: {
-            status?: string;
-            note?: string;
-            /** Format: date-time */
-            cachedAt?: string;
-            assets?: components["schemas"]["AssetView"][];
         };
         Comment: {
             /** Format: int64 */
@@ -1605,6 +1707,72 @@ export interface operations {
             };
         };
     };
+    keepVideo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PostMedia"];
+                };
+            };
+        };
+    };
+    deleteVideo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PostMedia"];
+                };
+            };
+        };
+    };
+    cachePost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PostMedia"];
+                };
+            };
+        };
+    };
     retryFailed: {
         parameters: {
             query?: never;
@@ -1623,6 +1791,70 @@ export interface operations {
                     "*/*": {
                         [key: string]: number;
                     };
+                };
+            };
+        };
+    };
+    queueStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["QueueStatus"];
+                };
+            };
+        };
+    };
+    enqueue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QueueRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["QueueStatus"];
+                };
+            };
+        };
+    };
+    stopQueue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["QueueStatus"];
                 };
             };
         };
@@ -2054,6 +2286,28 @@ export interface operations {
             };
         };
     };
+    clearPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PostMedia"];
+                };
+            };
+        };
+    };
     comments: {
         parameters: {
             query?: {
@@ -2100,7 +2354,9 @@ export interface operations {
     };
     file: {
         parameters: {
-            query?: never;
+            query?: {
+                download?: boolean;
+            };
             header?: never;
             path: {
                 assetId: number;
@@ -2385,6 +2641,7 @@ export interface operations {
                 from?: string;
                 to?: string;
                 type?: string;
+                cache?: string;
                 sort?: string;
                 dir?: string;
                 page?: number;

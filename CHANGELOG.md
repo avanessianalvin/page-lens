@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+### Media cache: badges, manual actions and kept videos (owner request, 2026-12-04)
+
+- **Posts page:**
+  - New **Media** column: one status badge per post (Cached, Partial, Video withheld, Failed, Gone, Cleared, Next sync, Not cached) and what is stored (images, covers, frames, kept video size). Tooltips explain each.
+  - Small icon buttons per row: **Cache / Re-cache** (any post, regardless of age or the latest-N setting), **Keep original video** (video posts; disabled when Meta withholds the video), **Delete cache**.
+  - **Cache selected:** checkbox column plus a background queue (one post at a time, progress and Stop in the toolbar).
+  - **"Any media" filter**: Cached, Partial, Not cached, Failed, Gone, Video kept.
+- **Post detail:** the same badges and buttons; the kept video plays inline (seekable), with Download and Delete video; the post's folder and the video's file path on disk, with copy buttons.
+- **Kept original videos** (changes the owner decision "videos not kept", for manual use only): `video.mp4` next to the frames, counted toward the size cap, survives a re-cache, deleted on purge and disconnect. New asset kind `VIDEO` with `duration_ms` (ffprobe). Migration `V6__media_cache_video.sql`.
+- **Cleared posts:** Delete cache marks a post `CLEARED`; syncs skip it until it is cached by hand.
+- **Core:** `MediaCacheActions` (token, account checks, audit `media-cache.*`), new `MediaCacheService` methods (`cacheOne`, `downloadVideo`, `clear`, `deleteVideo`, `folder`, `location`) and a per-post lock shared with the sync step. `MediaRepository.Post` carries a `CacheSummary`; `PostQuery` takes a `cache` filter.
+- **REST:** `POST /api/posts/{id}/media/cache`, `POST|DELETE /api/posts/{id}/media/video`, `DELETE /api/posts/{id}/media`, `POST|GET|DELETE /api/media-cache/queue`, `GET /api/accounts/{id}/posts?cache=…`. `GET /api/media-assets/{id}` serves MP4s with byte ranges and supports `?download=true`. `GET /api/posts/{id}/media` adds file paths, the kept video and the folder.
+- **MCP:** `get_post_media` names a kept video (`originalVideo`: size, duration, file); the video itself is not sent.
+- Why the 2026-09-28 Reel of @biaynainfantmassage had no frames: Meta withholds its video (copyrighted audio), so only the cover can be cached. It now shows "Video withheld".
+- Tests: `MediaCacheServiceTest.manualActionsKeepTheVideoThroughARecacheAndClearedPostsAreLeftAlone`, the web media test (ranges, download, filter, delete, clear, queue) and the MCP media test.
+
 ### Connect with a system user token (2026-12-03)
 
 For an Instagram account whose Facebook Page can't be linked to your own (first case: @biaynainfantmassage). API_NOTES "Verified 2026-12-03: system user tokens"; steps in `docs/META_CONNECT_GUIDE.md`.

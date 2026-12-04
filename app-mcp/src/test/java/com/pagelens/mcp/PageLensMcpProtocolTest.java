@@ -232,6 +232,10 @@ class PageLensMcpProtocolTest {
         }
         mediaAssets.replaceAll(postId, rows, java.time.Instant.now());
         mediaAssets.markResult(postId, com.pagelens.core.repo.MediaAssetRepository.CacheStatus.CACHED, null, java.time.Instant.now());
+        // A kept original video is named in the index, never sent.
+        mediaAssets.putVideo(postId, new com.pagelens.core.repo.MediaAssetRepository.NewAsset(
+                com.pagelens.core.repo.MediaAssetRepository.Kind.VIDEO, null, null, null, dir + "/video.mp4", null, null,
+                3L * 1024 * 1024, "v".repeat(64)), 30000L, java.time.Instant.now());
         int callsBefore = fake.requests().size();
 
         JsonNode result = request("tools/call", "{\"name\":\"get_post_media\",\"arguments\":{\"post_id\":" + postId
@@ -243,6 +247,9 @@ class PageLensMcpProtocolTest {
         JsonNode index = JSON.readTree(content.path(0).path("text").asString());
         assertThat(index.path("cacheStatus").asString()).isEqualTo("CACHED");
         assertThat(index.path("available").asInt()).isEqualTo(4);
+        assertThat(index.path("originalVideo").path("sizeMb").asDouble()).isEqualTo(3.0);
+        assertThat(index.path("originalVideo").path("duration").asString()).isEqualTo("0:30.0");
+        assertThat(index.path("originalVideo").path("file").asString()).endsWith("video.mp4");
         assertThat(index.path("omitted").asInt()).isEqualTo(1);
         assertThat(index.path("images").path(0).path("kind").asString()).isEqualTo("cover");
         assertThat(index.path("images").path(2).path("at").asString()).isEqualTo("0:15.0"); // first, middle, last kept

@@ -16,6 +16,8 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Stream;
 
 import org.slf4j.Logger;
@@ -40,7 +42,8 @@ import com.pagelens.core.repo.MediaAssetRepository.NewAsset;
  * video frames into {@code pagelens.media-cache.dir}, so Claude can look at them (MCP {@code get_post_media}) and
  * the dashboard's thumbnails survive Meta's expiring links. Per post it makes one Graph call (fresh links,
  * carousel items included); the files come from Meta's CDN, which doesn't count against the rate budget.
- * Videos themselves are not kept: they are downloaded to a temp file, turned into frames, and deleted.
+ * Videos themselves are not kept by the sync: they are downloaded to a temp file, turned into frames, and deleted.
+ * The owner can keep a post's original video by hand ({@link #downloadVideo}); it then survives re-caching.
  */
 @Service
 public class MediaCacheService {
@@ -56,6 +59,10 @@ public class MediaCacheService {
 
     private static final Logger log = LoggerFactory.getLogger(MediaCacheService.class);
     private static final Duration STORY_WINDOW = Duration.ofHours(24);
+    static final String VIDEO_FILE = "video.mp4";
+
+    /** Posts being cached right now (sync or a manual action), so two never work on the same folder. */
+    private final Set<Long> busy = ConcurrentHashMap.newKeySet();
 
     private final MediaCacheProperties props;
     private final MediaCacheSettings settings;
@@ -105,6 +112,9 @@ public class MediaCacheService {
                 errors.add("media cache full (" + props.maxGb() + " GB, pagelens.media-cache.max-gb): downloads paused");
                 break;
             }
+            if (!busy.add(t.id())) {
+                continue; // a manual action is working on it
+            }
             try {
                 CacheStatus status = cachePost(ref, t, s, ffmpeg, now);
                 if (status == CacheStatus.CACHED || status == CacheStatus.PARTIAL) {
@@ -122,9 +132,165 @@ public class MediaCacheService {
                 }
             } catch (RuntimeException e) {
                 fail(t, e.getClass().getSimpleName() + ": " + e.getMessage(), errors, now);
+            } finally {
+                busy.remove(t.id());
             }
         }
         return new Outcome(cached, errors, warnings);
+    }
+
+    // ------------------------------------------------------------------------------------ manual actions
+
+    /**
+     * Caches one post now (Posts page: Cache / Re-cache), whatever its age, status or the latest-N setting.
+     * Replaces the post's images and frames; a kept original video stays. Errors are recorded on the post and
+     * rethrown with a readable message; token and rate-limit errors are rethrown as they are.
+     */
+    public CacheStatus cacheOne(AccountRef ref, CacheTarget t) {
+        requireEnabled();
+        requireRoom();
+        Instant now = clock.instant();
+        claim(t);
+        try {
+            return cachePost(ref, t, settings.current(), frames.available(), now);
+        } catch (GraphApiException e) {
+            if (e.kind() == Kind.TOKEN_INVALID || e.kind() == Kind.RATE_LIMITED) {
+                throw e;
+            }
+            if (e.kind() == Kind.INVALID_REQUEST && Integer.valueOf(33).equals(e.subcode())) {
+                assets.markResult(t.id(), CacheStatus.UNAVAILABLE, "post no longer on Instagram", now);
+                return CacheStatus.UNAVAILABLE;
+            }
+            throw recordFailure(t, e.getMessage(), now);
+        } catch (RuntimeException e) {
+            throw recordFailure(t, e.getMessage(), now);
+        } finally {
+            busy.remove(t.id());
+        }
+    }
+
+    /**
+     * Downloads and keeps the original MP4 of a video post (Posts page: Download video), next to its frames. It
+     * counts toward the size cap. One Graph call for a fresh link, then the CDN download. Throws with a readable
+     * message when Meta withholds the video or the cache is full.
+     */
+    public Asset downloadVideo(AccountRef ref, CacheTarget t) {
+        requireEnabled();
+        requireRoom();
+        if (!"VIDEO".equals(t.mediaType())) {
+            throw new IllegalArgumentException("Only video posts (Reels and videos) have a video to keep");
+        }
+        claim(t);
+        String relDir = t.accountId() + "/" + safe(t.igMediaId());
+        Path dir = inRoot(relDir);
+        Path part = dir.resolve(VIDEO_FILE + ".part");
+        try {
+            MediaLinks links = api.mediaLinks(ref, t.igMediaId());
+            if (links.mediaUrl() == null) {
+                throw new IllegalStateException("Meta withholds this video (copyrighted audio or flagged): "
+                        + "only the cover is available");
+            }
+            createDirs(dir);
+            long size = downloader.download(links.mediaUrl(), part);
+            if (assets.totalBytes() + size > props.maxBytes()) {
+                throw new IllegalStateException("not enough room: the video (" + (size / (1024 * 1024))
+                        + " MB) would exceed the media cache cap of " + props.maxGb() + " GB");
+            }
+            Path target = dir.resolve(VIDEO_FILE);
+            Files.move(part, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            Long durationMs = null;
+            if (frames.available()) {
+                try {
+                    durationMs = Math.round(frames.duration(target) * 1000);
+                } catch (RuntimeException e) {
+                    log.debug("No duration for {}: {}", t.igMediaId(), e.getMessage());
+                }
+            }
+            Instant now = clock.instant();
+            assets.putVideo(t.id(), asset(MediaAssetRepository.Kind.VIDEO, null, null, null,
+                    relDir + "/" + VIDEO_FILE, target, null), durationMs, now);
+            return assets.video(t.id()).orElseThrow();
+        } catch (CdnDownloader.DownloadException e) {
+            throw new IllegalStateException(SecretMasker.mask("video download failed: " + e.getMessage()));
+        } catch (IOException e) {
+            throw new IllegalStateException("could not store the video: " + e.getMessage());
+        } finally {
+            try {
+                Files.deleteIfExists(part);
+            } catch (IOException ignored) {
+                // a leftover .part file is overwritten next time
+            }
+            busy.remove(t.id());
+        }
+    }
+
+    /** Deletes a post's cached files and kept video, and marks it CLEARED so syncs leave it alone. */
+    public void clear(CacheTarget t) {
+        claim(t);
+        try {
+            String relDir = t.accountId() + "/" + safe(t.igMediaId());
+            deleteTree(inRoot(relDir + ".staging"));
+            deleteTree(inRoot(relDir));
+            assets.clear(t.id(), clock.instant());
+        } finally {
+            busy.remove(t.id());
+        }
+    }
+
+    /** Deletes only the kept original video of a post. Returns false if there was none. */
+    public boolean deleteVideo(CacheTarget t) {
+        claim(t);
+        try {
+            Optional<Asset> video = assets.video(t.id());
+            if (video.isEmpty()) {
+                return false;
+            }
+            try {
+                Files.deleteIfExists(inRoot(video.get().path()));
+            } catch (IOException e) {
+                throw new IllegalStateException("could not delete the video: " + e.getMessage());
+            }
+            assets.deleteVideo(t.id());
+            return true;
+        } finally {
+            busy.remove(t.id());
+        }
+    }
+
+    /** Absolute location of a post's cache folder (it may not exist yet). */
+    public Path folder(CacheTarget t) {
+        return inRoot(t.accountId() + "/" + safe(t.igMediaId()));
+    }
+
+    /** Absolute location of a stored asset's file. */
+    public Path location(Asset a) {
+        return inRoot(a.path());
+    }
+
+    private void claim(CacheTarget t) {
+        if (!busy.add(t.id())) {
+            throw new IllegalStateException("This post is being cached right now; try again in a moment");
+        }
+    }
+
+    private void requireEnabled() {
+        if (!props.enabled()) {
+            throw new IllegalStateException("The media cache is disabled (PAGELENS_MEDIA_CACHE_ENABLED)");
+        }
+    }
+
+    private void requireRoom() {
+        if (assets.totalBytes() >= props.maxBytes()) {
+            throw new IllegalStateException("The media cache is full (" + props.maxGb()
+                    + " GB, PAGELENS_MEDIA_MAX_GB): delete some cached posts or raise the cap");
+        }
+    }
+
+    private IllegalStateException recordFailure(CacheTarget t, String message, Instant now) {
+        String msg = SecretMasker.mask(message == null ? "unknown error" : message);
+        assets.markResult(t.id(), CacheStatus.FAILED, truncate(msg, 1000), now);
+        log.warn("Manual media cache failed for {}: {}", t.igMediaId(), msg);
+        return new IllegalStateException(msg);
     }
 
     private void fail(CacheTarget t, String message, List<String> errors, Instant now) {
@@ -166,8 +332,19 @@ public class MediaCacheService {
             deleteTree(staging);
             throw new IllegalStateException(String.join("; ", missing));
         }
+        // A kept original video survives re-caching: carry it over into the new folder.
+        Path keptVideo = finalDir.resolve(VIDEO_FILE);
+        boolean videoKept = Files.isRegularFile(keptVideo);
+        if (videoKept) {
+            try {
+                Files.move(keptVideo, staging.resolve(VIDEO_FILE), StandardCopyOption.ATOMIC_MOVE);
+            } catch (IOException e) {
+                deleteTree(staging);
+                throw new IllegalStateException("could not keep the stored video: " + e.getMessage());
+            }
+        }
         deleteTree(finalDir);
-        if (found.isEmpty()) {
+        if (found.isEmpty() && !videoKept) {
             deleteTree(staging);
         } else {
             try {

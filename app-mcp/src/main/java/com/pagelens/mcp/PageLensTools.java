@@ -150,7 +150,8 @@ public class PageLensTools {
                         + "metrics, e.g. compare the top 3 and bottom 3 posts. Images come from PageLens's local cache "
                         + "(the latest posts, filled by syncs), never from Instagram. Each image costs about 1,500 "
                         + "tokens of context: look at a few posts, not all of them. list_posts marks cached posts "
-                        + "hasMedia.",
+                        + "hasMedia. If the owner kept the original video, the text names it (originalVideo: size, "
+                        + "duration, file); the video itself is not sent.",
                 new ToolArgs.Schema().prop("post_id", "integer", "PageLens post id from list_posts.").required("post_id")
                         .enumProp("include", List.of("all", "covers", "frames"),
                                 "all (default): photos, covers and frames; covers: one image per post or carousel "
@@ -351,6 +352,16 @@ public class PageLensTools {
         index.put("cacheStatus", cache.status() == null ? "NOT_CACHED" : cache.status());
         index.put("cacheNote", cache.error());
         index.put("available", all.size());
+        mediaAssets.video(id).ifPresent(video -> {
+            // Mentioned only: MCP can't carry video. Kept on request from the dashboard (future: audio/transcript).
+            Map<String, Object> kept = new LinkedHashMap<>();
+            kept.put("sizeMb", Math.round(video.bytes() / 1024.0 / 1024.0 * 10) / 10.0);
+            if (video.durationMs() != null) {
+                kept.put("duration", McpViews.clock(video.durationMs()));
+            }
+            kept.put("file", mediaCache.location(video).toString());
+            index.put("originalVideo", kept);
+        });
         List<Map<String, Object>> described = new ArrayList<>();
         List<ImageContent> images = new ArrayList<>();
         for (Asset x : chosen) {

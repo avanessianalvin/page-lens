@@ -8,9 +8,13 @@ import Select from 'primevue/select'
 import Tag from 'primevue/tag'
 import { api, call, type Schemas } from '@/api/client'
 import CommentThreads from '@/components/CommentThreads.vue'
+import MediaCacheCell from '@/components/MediaCacheCell.vue'
 import SnapshotChart from '@/components/SnapshotChart.vue'
 import { formatDateTime, formatDuration, formatNumber } from '@/format'
 import { assetUrl, postImage, videoClock } from '@/media'
+import { copyText, deleteVideo, formatBytes } from '@/mediaCache'
+import { useConfirm } from 'primevue/useconfirm'
+import { useToast } from 'primevue/usetoast'
 
 const props = defineProps<{ id: string }>()
 
@@ -44,7 +48,44 @@ function assetLabel(a: Schemas['AssetView']): string {
   return item + (a.kind === 'COVER' ? 'cover' : 'photo')
 }
 
-const CACHE_SEVERITY: Record<string, string> = { CACHED: 'success', PARTIAL: 'warn', FAILED: 'danger' }
+const toast = useToast()
+const confirm = useConfirm()
+const last = ref<number | null>(null)
+const video = computed(() => media.value?.video ?? null)
+/** Kept video as a stream (seekable) and as a download; URLs built here, not in the template. */
+const videoSrc = computed(() => (video.value?.id != null ? assetUrl(video.value.id) : null))
+const videoDownload = computed(() => (video.value?.id != null ? `${assetUrl(video.value.id)}?download=true` : null))
+
+async function copy(text?: string | null) {
+  if (!text) return
+  const ok = await copyText(text)
+  toast.add(ok ? { severity: 'success', summary: 'Path copied', detail: text, life: 2500 }
+    : { severity: 'warn', summary: 'Copy it by hand', detail: text, life: 10000 })
+}
+
+function removeVideo() {
+  confirm.require({
+    header: 'Delete the kept video?',
+    message: 'Deletes the original MP4 from the media cache. Images and frames stay.',
+    icon: 'pi pi-trash',
+    acceptProps: { label: 'Delete', severity: 'danger' },
+    rejectProps: { label: 'Cancel', severity: 'secondary', text: true },
+    accept: async () => {
+      try {
+        media.value = await deleteVideo(Number(props.id))
+        await reload()
+      } catch (e) {
+        toast.add({ severity: 'error', summary: 'Could not delete the video', detail: String(e), life: 8000 })
+      }
+    },
+  })
+}
+
+/** After a media action: the post (badges) and its media panel. */
+async function reload() {
+  detail.value = await call(api.GET('/api/posts/{id}', { params: { path: { id: Number(props.id) } } }))
+  media.value = await call(api.GET('/api/posts/{id}/media', { params: { path: { id: Number(props.id) } } }))
+}
 const latest = computed(() => post.value?.latest)
 const extra = computed<Record<string, unknown>>(() => {
   try {
@@ -63,6 +104,7 @@ onMounted(async () => {
     detail.value = await call(api.GET('/api/posts/{id}', { params: { path: { id: Number(props.id) } } }))
     await loadComments()
     media.value = await call(api.GET('/api/posts/{id}/media', { params: { path: { id: Number(props.id) } } }))
+    call(api.GET('/api/media-cache')).then((v) => (last.value = v.settings?.last ?? null)).catch(() => {})
   } catch (e) {
     error.value = String(e)
   }
@@ -97,11 +139,37 @@ onMounted(async () => {
 
       <section v-if="media" class="pl-card">
         <div class="pl-section-head">
-          <h2>Images and frames</h2>
-          <Tag :value="media.status" :severity="CACHE_SEVERITY[media.status ?? ''] ?? 'secondary'" />
-          <span v-if="media.cachedAt" class="pl-muted">cached {{ formatDateTime(media.cachedAt) }}</span>
+          <h2>Media cache</h2>
+          <span v-if="media.cachedAt" class="pl-muted">last change {{ formatDateTime(media.cachedAt) }}</span>
         </div>
+        <MediaCacheCell :post-id="post.id!" :cache="post.cache" :media-type="post.mediaType" :last="last"
+          class="pl-gap-b" @changed="reload" />
         <p v-if="media.note" class="pl-muted">{{ media.note }}</p>
+
+        <div v-if="video" class="pl-video">
+          <video :src="videoSrc!" controls preload="metadata" />
+          <div class="pl-video-meta">
+            <strong>Original video</strong>
+            <span class="pl-muted">{{ formatBytes(video.bytes) }}<template v-if="video.durationMs != null">
+              · {{ videoClock(video.durationMs) }}</template> · kept {{ formatDateTime(video.fetchedAt) }}</span>
+            <div class="pl-path">
+              <code>{{ video.file }}</code>
+              <Button v-tooltip.top="'Copy the file path'" icon="pi pi-copy" text rounded size="small" aria-label="Copy path"
+                @click="copy(video.file)" />
+            </div>
+            <div>
+              <a :href="videoDownload!" class="p-button p-button-sm p-button-text"><i class="pi pi-download" />&nbsp;Download</a>
+              <Button label="Delete video" icon="pi pi-trash" text size="small" severity="danger" @click="removeVideo" />
+            </div>
+          </div>
+        </div>
+
+        <div class="pl-path">
+          <span class="pl-muted">Folder on disk:</span>
+          <code>{{ media.folder }}</code>
+          <Button v-tooltip.top="'Copy the folder path'" icon="pi pi-copy" text rounded size="small" aria-label="Copy folder path"
+            @click="copy(media.folder)" />
+        </div>
         <div v-if="media.assets?.length" class="pl-strip">
           <figure v-for="a in media.assets" :key="a.id">
             <a :href="assetUrl(a.id!)" target="_blank" rel="noopener"><img :src="assetUrl(a.id!)" :alt="assetLabel(a)" loading="lazy" /></a>
@@ -109,8 +177,9 @@ onMounted(async () => {
           </figure>
         </div>
         <p v-else class="pl-muted">
-          Not cached yet. Syncs keep local copies of the latest posts (photos, video covers, and a frame at each scene
-          change), so Claude can look at them and these images don't expire. Settings → Media cache.
+          No images cached. Syncs keep local copies of the latest posts (photos, video covers, and a frame at each
+          scene change), so Claude can look at them and these images don't expire. Use the cache button above to
+          fetch this post now. Settings → Media cache.
         </p>
       </section>
 
@@ -177,6 +246,38 @@ h2 {
   width: auto;
   border-radius: 6px;
   display: block;
+}
+.pl-gap-b {
+  margin-bottom: 0.75rem;
+}
+.pl-video {
+  display: flex;
+  gap: 1rem;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  margin-bottom: 0.75rem;
+}
+.pl-video video {
+  max-height: 360px;
+  max-width: 100%;
+  border-radius: 6px;
+  background: #000;
+}
+.pl-video-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+.pl-path {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+  margin: 0.25rem 0 0.75rem;
+}
+.pl-path code {
+  font-size: 0.75rem;
+  word-break: break-all;
 }
 .pl-strip figcaption {
   font-size: 0.75rem;

@@ -21,11 +21,23 @@ import com.pagelens.core.instagram.IgModels.IgMedia;
 @Repository
 public class MediaRepository {
 
-    /** Media row plus its latest insight snapshot (nullable) and its local cover image (media cache; nullable). */
+    /**
+     * Media row plus its latest insight snapshot (nullable), its local cover image (media cache; nullable) and
+     * what the media cache holds for it.
+     */
     public record Post(long id, long accountId, String igMediaId, String mediaType, String productType, String caption,
                        String permalink, String thumbnailUrl, String mediaUrl, Instant postedAt, boolean story,
                        Long likeCount, Long commentsCount, Instant lastInsightsAt, InsightRepository.Snapshot latest,
-                       Long coverAssetId) {
+                       Long coverAssetId, CacheSummary cache) {
+    }
+
+    /**
+     * What the media cache holds for one post. {@code status} is NULL until the first attempt. {@code newerPosts}
+     * counts the account's newer non-story posts, so the post is within the "latest N" sync scope when it is
+     * below N.
+     */
+    public record CacheSummary(String status, String error, Instant cachedAt, int images, int covers, int frames,
+                               Long videoAssetId, Long videoBytes, Long videoDurationMs, long newerPosts) {
     }
 
     /** What the sync engine needs to decide what to refresh. */
@@ -33,9 +45,20 @@ public class MediaRepository {
                                 Instant lastInsightsAt) {
     }
 
+    /**
+     * {@code cache} filters by media cache state: CACHED, PARTIAL, NOT_CACHED (never tried, pending or cleared),
+     * FAILED, UNAVAILABLE or HAS_VIDEO (a kept original video); null = all.
+     */
     public record PostQuery(long accountId, Instant from, Instant to, String type, String sort, boolean ascending,
-                            int limit, int offset) {
+                            int limit, int offset, String cache) {
+        public PostQuery(long accountId, Instant from, Instant to, String type, String sort, boolean ascending,
+                         int limit, int offset) {
+            this(accountId, from, to, type, sort, ascending, limit, offset, null);
+        }
     }
+
+    public static final Set<String> CACHE_FILTERS = Set.of("CACHED", "PARTIAL", "NOT_CACHED", "FAILED", "UNAVAILABLE",
+            "HAS_VIDEO");
 
     public record Page<T>(List<T> items, long total) {
     }
@@ -52,8 +75,13 @@ public class MediaRepository {
                    m.thumbnail_url, m.media_url, m.posted_at, m.is_story, m.like_count, m.comments_count,
                    m.last_insights_at,
                    (SELECT a.id FROM media_asset a WHERE a.media_id = m.id
+                    AND a.kind <> 'VIDEO'
                     ORDER BY COALESCE(a.item_index, -1), CASE a.kind WHEN 'FRAME' THEN 1 ELSE 0 END,
                              COALESCE(a.frame_index, -1) LIMIT 1) AS cover_asset_id,
+                   m.cache_status, m.cache_error, m.cached_at, c.c_images, c.c_covers, c.c_frames, c.c_video_id,
+                   c.c_video_bytes, c.c_video_ms,
+                   (SELECT count(*) FROM media n WHERE n.account_id = m.account_id AND n.is_story = FALSE
+                      AND n.posted_at > m.posted_at) AS c_newer,
                    s.id AS s_id, s.captured_at AS s_captured_at, s.reach AS s_reach, s.views AS s_views,
                    s.likes AS s_likes, s.comments AS s_comments, s.shares AS s_shares, s.saves AS s_saves,
                    s.follows AS s_follows, s.total_interactions AS s_total_interactions,
@@ -63,6 +91,15 @@ public class MediaRepository {
             LEFT JOIN LATERAL (
                 SELECT * FROM media_insight_snapshot x WHERE x.media_id = m.id ORDER BY x.captured_at DESC LIMIT 1
             ) s ON TRUE
+            LEFT JOIN LATERAL (
+                SELECT count(CASE WHEN a.kind = 'IMAGE' THEN 1 END) AS c_images,
+                       count(CASE WHEN a.kind = 'COVER' THEN 1 END) AS c_covers,
+                       count(CASE WHEN a.kind = 'FRAME' THEN 1 END) AS c_frames,
+                       max(CASE WHEN a.kind = 'VIDEO' THEN a.id END) AS c_video_id,
+                       max(CASE WHEN a.kind = 'VIDEO' THEN a.bytes END) AS c_video_bytes,
+                       max(CASE WHEN a.kind = 'VIDEO' THEN a.duration_ms END) AS c_video_ms
+                FROM media_asset a WHERE a.media_id = m.id
+            ) c ON TRUE
             """;
 
     private final JdbcClient jdbc;
@@ -187,6 +224,17 @@ public class MediaRepository {
             where.append(" AND (m.media_product_type = :type OR m.media_type = :type)");
             params.put("type", q.type().toUpperCase());
         }
+        if (q.cache() != null && !q.cache().isBlank()) {
+            where.append(switch (q.cache().toUpperCase()) {
+                case "CACHED" -> " AND m.cache_status = 'CACHED'";
+                case "PARTIAL" -> " AND m.cache_status = 'PARTIAL'";
+                case "FAILED" -> " AND m.cache_status = 'FAILED'";
+                case "UNAVAILABLE" -> " AND m.cache_status = 'UNAVAILABLE'";
+                case "NOT_CACHED" -> " AND (m.cache_status IS NULL OR m.cache_status IN ('PENDING', 'CLEARED'))";
+                case "HAS_VIDEO" -> " AND EXISTS (SELECT 1 FROM media_asset v WHERE v.media_id = m.id AND v.kind = 'VIDEO')";
+                default -> throw new IllegalArgumentException("cache must be one of " + CACHE_FILTERS);
+            });
+        }
         if (!"STORY".equalsIgnoreCase(q.type())) {
             where.append(" AND m.is_story = FALSE");
         }
@@ -239,6 +287,9 @@ public class MediaRepository {
                 rs.getString("media_type"), rs.getString("media_product_type"), rs.getString("caption"),
                 rs.getString("permalink"), rs.getString("thumbnail_url"), rs.getString("media_url"),
                 instant(rs, "posted_at"), rs.getBoolean("is_story"), lng(rs, "like_count"),
-                lng(rs, "comments_count"), instant(rs, "last_insights_at"), latest, lng(rs, "cover_asset_id"));
+                lng(rs, "comments_count"), instant(rs, "last_insights_at"), latest, lng(rs, "cover_asset_id"),
+                new CacheSummary(rs.getString("cache_status"), rs.getString("cache_error"), instant(rs, "cached_at"),
+                        rs.getInt("c_images"), rs.getInt("c_covers"), rs.getInt("c_frames"), lng(rs, "c_video_id"),
+                        lng(rs, "c_video_bytes"), lng(rs, "c_video_ms"), rs.getLong("c_newer")));
     }
 }

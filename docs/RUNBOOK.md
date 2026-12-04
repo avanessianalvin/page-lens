@@ -216,9 +216,16 @@ Shown as the bell in the header, on the Overview page, on each account card, and
 
 ## Media cache folder
 
-- `media-cache/<account id>/<instagram media id>/`: `image.jpg`, `cover.jpg`, `frame-N.jpg`, and `item-N/` for carousels. Metadata is in the `media_asset` table.
+- `media-cache/<account id>/<instagram media id>/`: `image.jpg`, `cover.jpg`, `frame-N.jpg`, `item-N/` for carousels, and `video.mp4` when the original video was kept by hand. Metadata is in the `media_asset` table. Post detail shows each post's folder and video path, with a copy button.
+- **Manual actions** (Posts page, Media column; Post detail):
+  - **Cache / Re-cache** (cloud or refresh icon): fetches the post now, whatever its age or the "latest N" setting. One Graph call, then CDN downloads. A re-cache replaces images and frames; a kept video stays.
+  - **Keep original video** (video icon, video posts only): downloads the MP4 next to the frames. It counts toward the size cap (`PAGELENS_MEDIA_MAX_GB`) and the per-file limit (`max-file-mb`, 200 MB). Disabled when Meta withholds the video (badge "Video withheld", usually copyrighted audio); nothing can download those. Post detail plays it, offers a download, and can delete it.
+  - **Delete cache** (trash icon): removes the post's files and kept video and marks it `CLEARED`, so syncs don't re-cache it until you click Cache.
+  - **Cache selected:** tick posts and click it. A background queue in app-web caches them one at a time; the toolbar shows progress and a Stop button. A restart forgets the queue (each post is cached atomically, so nothing is half done). A token or rate-limit error stops the queue.
+  - Badges: one status badge (Cached, Partial, Video withheld, Failed, Gone, Cleared, Next sync = within the latest N, Not cached = older than that), then what is stored (images, covers, frames, video size). Hover for details. The "Any media" filter selects by these states.
+  - Every action is audited (`media-cache.*`). A manual action and a sync never work on the same post at once.
 - **Not in the nightly backup.** To keep it, copy the folder together with a database backup. It can't always be rebuilt: deleted posts and expired stories are gone from Meta.
-- Safe to delete as a whole while app-web is stopped. Then run `UPDATE media SET cache_status = NULL; DELETE FROM media_asset;` in the `pagelens` schema so the next syncs re-cache.
+- Safe to delete as a whole while app-web is stopped. Then run `UPDATE media SET cache_status = NULL; DELETE FROM media_asset;` (this also forgets kept videos and CLEARED marks) in the `pagelens` schema so the next syncs re-cache.
 
 ## Test coverage
 

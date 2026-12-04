@@ -315,6 +315,48 @@ class PageLensWebApplicationTest {
         assertThat(mvc.post().uri("/api/media-cache/retry-failed").with(OWNER).with(csrf())).hasStatusOk()
                 .bodyJson().extractingPath("$.reset").isEqualTo(0);
         jdbc.sql("DELETE FROM app_setting").update();
+
+        // A kept original video: listed with its file location, streamed with byte ranges, downloadable.
+        String videoRel = id + "/18000000000000003/video.mp4";
+        byte[] mp4 = "0123456789-fake-mp4".getBytes();
+        java.nio.file.Files.write(mediaCache.root().resolve(videoRel), mp4);
+        mediaAssets.putVideo(reelId, new com.pagelens.core.repo.MediaAssetRepository.NewAsset(
+                com.pagelens.core.repo.MediaAssetRepository.Kind.VIDEO, null, null, null, videoRel, null, null,
+                mp4.length, "b".repeat(64)), 6000L, java.time.Instant.now());
+        var media = mvc.get().uri("/api/posts/" + reelId + "/media").with(OWNER).exchange();
+        assertThat(media).bodyJson().extractingPath("$.video.durationMs").isEqualTo(6000);
+        assertThat(media).bodyJson().extractingPath("$.video.file").asString().endsWith("video.mp4");
+        assertThat(media).bodyJson().extractingPath("$.assets.length()").isEqualTo(1); // the video isn't an image
+        assertThat(media).bodyJson().extractingPath("$.videoPost").isEqualTo(true);
+        long videoId = mediaAssets.video(reelId).orElseThrow().id();
+        var range = mvc.get().uri("/api/media-assets/" + videoId).header("Range", "bytes=0-3").with(OWNER).exchange();
+        assertThat(range).hasStatus(206);
+        assertThat(range.getResponse().getContentAsString()).isEqualTo("0123");
+        assertThat(range.getResponse().getContentType()).isEqualTo("video/mp4");
+        assertThat(mvc.get().uri("/api/media-assets/" + videoId + "?download=true").with(OWNER).exchange()
+                .getResponse().getHeader("Content-Disposition")).contains("attachment").contains("video.mp4");
+        assertThat(mvc.get().uri("/api/accounts/" + id + "/posts?cache=HAS_VIDEO").with(OWNER)).bodyJson()
+                .extractingPath("$.items[0].cache.videoBytes").isEqualTo(mp4.length);
+        assertThat(mvc.get().uri("/api/accounts/" + id + "/posts?cache=bogus").with(OWNER)).hasStatus(400);
+
+        // Manual actions: the cache is disabled in tests, so Cache and Download video are refused readably.
+        assertThat(mvc.post().uri("/api/posts/" + reelId + "/media/cache").with(OWNER).with(csrf()))
+                .hasStatus(422).bodyJson().extractingPath("$.detail").asString().contains("disabled");
+        assertThat(mvc.delete().uri("/api/posts/" + reelId + "/media/video").with(OWNER).with(csrf())).hasStatusOk()
+                .bodyJson().extractingPath("$.video").isNull();
+        assertThat(mvc.delete().uri("/api/posts/" + reelId + "/media").with(OWNER).with(csrf())).hasStatusOk()
+                .bodyJson().extractingPath("$.status").isEqualTo("CLEARED");
+        assertThat(file).doesNotExist();
+
+        // Bulk queue: runs in the background; here every post fails fast (cache disabled).
+        assertThat(mvc.post().uri("/api/media-cache/queue").with(OWNER).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"postIds\":[" + reelId + "]}")).hasStatusOk();
+        org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(10)).untilAsserted(() ->
+                assertThat(mvc.get().uri("/api/media-cache/queue").with(OWNER)).bodyJson()
+                        .extractingPath("$.failed").isEqualTo(1));
+        assertThat(mvc.post().uri("/api/media-cache/queue").with(OWNER).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"postIds\":[]}")).hasStatus(400);
+        assertThat(mvc.delete().uri("/api/media-cache/queue").with(OWNER).with(csrf())).hasStatusOk();
     }
 
     @Test

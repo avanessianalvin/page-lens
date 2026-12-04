@@ -6,6 +6,7 @@ Differences from the plan below, as built:
 - The cache step runs **last** in a FULL sync (not straight after `media`), so a rate limit hits the optional downloads rather than the insights.
 - **Not built:** a `hasMedia` flag on `get_top_posts`/`get_bottom_posts` (only `list_posts` and `get_post_details` have it), and a dedicated "cache full" alert. A full cache shows as an error on the sync run, which makes the run PARTIAL.
 - Settings are stored in a generic `app_setting` table.
+- **Added 2026-12-04, manual actions** (owner request): per-post Cache / Re-cache (any post, any age), Keep original video, Delete cache (status `CLEARED`, skipped by syncs), Cache selected (background queue), a Media column with badges and a cache-status filter on the Posts page, file locations on Post detail. `get_post_media` names a kept video (size, duration, file) but doesn't send it. Migration `V6__media_cache_video.sql`. Kept videos are also the starting point for a possible future feature: audio extraction and a transcript for Claude, or more frames without a new download.
 
 ## Goal
 
@@ -118,7 +119,7 @@ Rough size: comparable to a small phase (2–3 sessions).
 
 1. **ffmpeg:** installed as a standalone exe at `C:\ROOT\ffmpeg\bin`, because winget isn't available on this machine. PageLens calls it as an external program; PATH wasn't changed.
 2. **Disk cap:** 5 GB.
-3. **Original videos:** not kept, frames only.
+3. **Original videos:** not kept, frames only. Changed 2026-12-04: the owner can keep a post's original video by hand (Posts page), stored in the cache next to its frames and counted toward the cap. Syncs still keep frames only.
 4. **Frames:** one per scene change instead of a fixed count. The threshold, minimum gap and maximum frames are settings.
 5. **Scope:** the latest X posts per account, as a setting (default 50).
 

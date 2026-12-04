@@ -20,12 +20,15 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class MediaAssetRepository {
 
-    public enum Kind { IMAGE, COVER, FRAME }
+    /** VIDEO: the original MP4, kept only on request (V6). Not an image: {@link #forMedia} leaves it out. */
+    public enum Kind { IMAGE, COVER, FRAME, VIDEO }
 
-    public enum CacheStatus { PENDING, CACHED, PARTIAL, UNAVAILABLE, FAILED }
+    /** CLEARED: the owner deleted the cache; automatic syncs skip the post until it is cached by hand. */
+    public enum CacheStatus { PENDING, CACHED, PARTIAL, UNAVAILABLE, FAILED, CLEARED }
 
     public record Asset(long id, long mediaId, Kind kind, Integer itemIndex, Integer frameIndex, Long positionMs,
-                        String path, Integer width, Integer height, long bytes, String sha256, Instant fetchedAt) {
+                        String path, Integer width, Integer height, long bytes, String sha256, Instant fetchedAt,
+                        Long durationMs) {
     }
 
     public record NewAsset(Kind kind, Integer itemIndex, Integer frameIndex, Long positionMs, String path,
@@ -47,9 +50,9 @@ public class MediaAssetRepository {
         this.jdbc = jdbc;
     }
 
-    /** Replaces every asset row of a post (the files are replaced by the caller). */
+    /** Replaces the image rows of a post (the files are replaced by the caller). A kept VIDEO row stays. */
     public void replaceAll(long mediaId, List<NewAsset> assets, Instant at) {
-        jdbc.sql("DELETE FROM media_asset WHERE media_id = :m").param("m", mediaId).update();
+        jdbc.sql("DELETE FROM media_asset WHERE media_id = :m AND kind <> 'VIDEO'").param("m", mediaId).update();
         for (NewAsset a : assets) {
             jdbc.sql("""
                             INSERT INTO media_asset (media_id, kind, item_index, frame_index, position_ms, path, width,
@@ -63,14 +66,60 @@ public class MediaAssetRepository {
         }
     }
 
-    /** A post's assets in display order: item by item; per item the image or cover first, then frames in time order. */
+    /**
+     * A post's images in display order: item by item; per item the image or cover first, then frames in time order.
+     * A kept video is not included ({@link #video}).
+     */
     public List<Asset> forMedia(long mediaId) {
         return jdbc.sql("""
-                        SELECT * FROM media_asset WHERE media_id = :m
+                        SELECT * FROM media_asset WHERE media_id = :m AND kind <> 'VIDEO'
                         ORDER BY COALESCE(item_index, -1), CASE kind WHEN 'FRAME' THEN 1 ELSE 0 END,
                                  COALESCE(frame_index, -1)
                         """)
                 .param("m", mediaId).query(MediaAssetRepository::asset).list();
+    }
+
+    /** The kept original video of a post, if any. */
+    public Optional<Asset> video(long mediaId) {
+        return jdbc.sql("SELECT * FROM media_asset WHERE media_id = :m AND kind = 'VIDEO' ORDER BY id DESC LIMIT 1")
+                .param("m", mediaId).query(MediaAssetRepository::asset).optional();
+    }
+
+    /** Stores (or replaces) the kept original video row of a post. */
+    public void putVideo(long mediaId, NewAsset video, Long durationMs, Instant at) {
+        deleteVideo(mediaId);
+        jdbc.sql("""
+                        INSERT INTO media_asset (media_id, kind, item_index, frame_index, position_ms, path, width, height,
+                                                 bytes, sha256, fetched_at, duration_ms)
+                        VALUES (:m, 'VIDEO', NULL, NULL, NULL, :path, :w, :h, :bytes, :sha, :at, :dur)
+                        """)
+                .param("m", mediaId).param("path", video.path()).param("w", video.width()).param("h", video.height())
+                .param("bytes", video.bytes()).param("sha", video.sha256()).param("at", ts(at)).param("dur", durationMs)
+                .update();
+    }
+
+    public void deleteVideo(long mediaId) {
+        jdbc.sql("DELETE FROM media_asset WHERE media_id = :m AND kind = 'VIDEO'").param("m", mediaId).update();
+    }
+
+    /** Removes every asset row of a post and marks it CLEARED (the caller deletes the files). */
+    public void clear(long mediaId, Instant at) {
+        jdbc.sql("DELETE FROM media_asset WHERE media_id = :m").param("m", mediaId).update();
+        jdbc.sql("""
+                        UPDATE media SET cache_status = 'CLEARED', cache_error = NULL, cache_attempts = 0, cached_at = :at
+                        WHERE id = :id
+                        """)
+                .param("at", ts(at)).param("id", mediaId).update();
+    }
+
+    /** One post as a cache target (manual actions), whatever its age or status. */
+    public Optional<CacheTarget> target(long mediaId) {
+        return jdbc.sql("SELECT id, account_id, ig_media_id, media_type, is_story, posted_at FROM media WHERE id = :id")
+                .param("id", mediaId)
+                .query((rs, n) -> new CacheTarget(rs.getLong("id"), rs.getLong("account_id"),
+                        rs.getString("ig_media_id"), rs.getString("media_type"), rs.getBoolean("is_story"),
+                        instant(rs, "posted_at")))
+                .optional();
     }
 
     public Optional<Asset> find(long assetId) {
@@ -153,6 +202,6 @@ public class MediaAssetRepository {
         return new Asset(rs.getLong("id"), rs.getLong("media_id"), Kind.valueOf(rs.getString("kind")),
                 integer(rs, "item_index"), integer(rs, "frame_index"), lng(rs, "position_ms"), rs.getString("path"),
                 integer(rs, "width"), integer(rs, "height"), rs.getLong("bytes"), rs.getString("sha256"),
-                instant(rs, "fetched_at"));
+                instant(rs, "fetched_at"), lng(rs, "duration_ms"));
     }
 }

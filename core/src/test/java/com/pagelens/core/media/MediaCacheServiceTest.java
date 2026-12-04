@@ -254,6 +254,65 @@ class MediaCacheServiceTest {
         assertThat(calls.getLast().path()).isEqualTo("/v27.0/m-sync"); // the cache step comes after everything else
     }
 
+    @Autowired
+    MediaCacheActions actions;
+
+    @Test
+    void manualActionsKeepTheVideoThroughARecacheAndClearedPostsAreLeftAlone() throws Exception {
+        byte[] mp4 = frames.available()
+                ? TestMedia.videoWithCuts(frames.ffmpeg().orElseThrow(), Path.of("target/test-media-gen"))
+                : "not-really-an-mp4".getBytes();
+        fake.onBytes("/cdn/v.mp4", "video/mp4", mp4);
+        fake.onBytes("/cdn/cover.jpg", "image/jpeg", TestMedia.image(720, 1280, Color.BLUE, "jpg"));
+        long reel = post("m-v", "VIDEO", 400); // old posts can be cached by hand too
+        long withheld = post("m-w", "VIDEO", 401);
+        links("m-v", "{\"id\":\"m-v\",\"media_type\":\"VIDEO\",\"media_url\":\"" + cdn("v.mp4")
+                + "\",\"thumbnail_url\":\"" + cdn("cover.jpg") + "\"}");
+        links("m-w", "{\"id\":\"m-w\",\"media_type\":\"VIDEO\",\"thumbnail_url\":\"" + cdn("cover.jpg") + "\"}");
+
+        // Keep the original video: stored next to the frames, not listed as an image.
+        Asset video = actions.keepVideo(reel, Actor.UI);
+        assertThat(video.kind()).isEqualTo(Kind.VIDEO);
+        assertThat(video.bytes()).isEqualTo(mp4.length);
+        assertThat(cache.location(video)).isEqualTo(cache.root().resolve(accountId + "/m-v/video.mp4")).isRegularFile();
+        assertThat(assets.forMedia(reel)).isEmpty();
+        if (frames.available()) {
+            assertThat(video.durationMs()).isBetween(5000L, 7000L);
+        }
+
+        // Re-cache: images and frames are replaced, the kept video stays.
+        assertThat(actions.cache(reel, Actor.UI)).isIn(MediaAssetRepository.CacheStatus.CACHED,
+                MediaAssetRepository.CacheStatus.PARTIAL);
+        assertThat(assets.forMedia(reel)).isNotEmpty().noneMatch(a -> a.kind() == Kind.VIDEO);
+        assertThat(assets.video(reel)).isPresent();
+        assertThat(cache.location(video)).isRegularFile();
+        MediaRepository.CacheSummary summary = media.findPost(reel).orElseThrow().cache();
+        assertThat(summary.videoBytes()).isEqualTo((long) mp4.length);
+        assertThat(summary.covers()).isEqualTo(1);
+        assertThat(media.query(new MediaRepository.PostQuery(accountId, null, null, null, null, false, 50, 0,
+                "HAS_VIDEO")).items()).extracting(MediaRepository.Post::id).containsExactly(reel);
+
+        // Meta withholds this one: a readable error, nothing stored.
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> actions.keepVideo(withheld, Actor.UI))
+                .hasMessageContaining("withholds this video");
+        assertThat(assets.video(withheld)).isEmpty();
+
+        // Delete the video only, then clear the whole post: syncs leave a CLEARED post alone.
+        assertThat(actions.deleteVideo(reel, Actor.UI)).isTrue();
+        assertThat(cache.location(video)).doesNotExist();
+        actions.clear(reel, Actor.UI);
+        assertThat(status(reel)).isEqualTo("CLEARED");
+        assertThat(cache.root().resolve(accountId + "/m-v")).doesNotExist();
+        assertThat(media.query(new MediaRepository.PostQuery(accountId, null, null, null, null, false, 50, 0,
+                "NOT_CACHED")).items()).extracting(MediaRepository.Post::id).contains(reel);
+        settings.update(new MediaCacheSettings.Values(500, 0.3, 1000, 10, 3));
+        int before = fake.requests("/v27.0/m-v").size();
+        cache.cacheAccount(ref, accountId, false);
+        assertThat(fake.requests("/v27.0/m-v")).hasSize(before);
+        assertThat(jdbc.sql("SELECT count(*) FROM audit_log WHERE action LIKE 'media-cache.%'").query(Long.class)
+                .single()).isGreaterThanOrEqualTo(5);
+    }
+
     // ------------------------------------------------------------------------------------------ helpers
 
     private long post(String igId, String type, int daysAgo) {
