@@ -278,7 +278,7 @@ public class BusinessSuiteImporter {
                     insights.insert(mediaId, new Snapshot(capturedAt, v.get("reach"), v.get("views"), v.get("likes"),
                             v.get("comments"), v.get("shares"), v.get("saved"), v.get("follows"),
                             v.get("total_interactions"), v.get("profile_visits"), v.get("ig_reels_avg_watch_time"),
-                            extra.isEmpty() ? null : extra.toString()));
+                            v.get("reposts"), extra.isEmpty() ? null : extra.toString()));
                     media.markInsightsFetched(mediaId, capturedAt);
                     snapshots++;
                 }

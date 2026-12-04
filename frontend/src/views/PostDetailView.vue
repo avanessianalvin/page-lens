@@ -13,6 +13,9 @@ import SnapshotChart from '@/components/SnapshotChart.vue'
 import { formatDateTime, formatDuration, formatNumber } from '@/format'
 import { assetUrl, postImage, videoClock } from '@/media'
 import { copyText, deleteVideo, formatBytes } from '@/mediaCache'
+import { METRIC_ICONS } from '@/metrics'
+import HoverPreview from '@/components/HoverPreview.vue'
+import { useHoverPreview } from '@/composables/useHoverPreview'
 import { useConfirm } from 'primevue/useconfirm'
 import { useToast } from 'primevue/usetoast'
 
@@ -24,7 +27,7 @@ const media = ref<Schemas['PostMedia'] | null>(null)
 const error = ref<string | null>(null)
 const showTable = ref(false)
 
-type MetricKey = 'reach' | 'views' | 'likes' | 'comments' | 'shares' | 'saves' | 'follows' | 'totalInteractions' | 'profileVisits'
+type MetricKey = 'reach' | 'views' | 'likes' | 'comments' | 'shares' | 'saves' | 'reposts' | 'follows' | 'totalInteractions' | 'profileVisits'
 const METRICS: { key: MetricKey; label: string }[] = [
   { key: 'reach', label: 'Reach' },
   { key: 'views', label: 'Views' },
@@ -32,6 +35,7 @@ const METRICS: { key: MetricKey; label: string }[] = [
   { key: 'comments', label: 'Comments' },
   { key: 'shares', label: 'Shares' },
   { key: 'saves', label: 'Saves' },
+  { key: 'reposts', label: 'Reposts' },
   { key: 'follows', label: 'Follows' },
   { key: 'totalInteractions', label: 'Interactions' },
   { key: 'profileVisits', label: 'Profile visits' },
@@ -41,6 +45,9 @@ const chartLabel = computed(() => METRICS.find((m) => m.key === chartMetric.valu
 
 const post = computed(() => detail.value?.post)
 const cover = computed(() => (post.value ? postImage(post.value) : null))
+
+/** Big preview of the cover and of cached images/frames after a 1 s hover. */
+const hover = useHoverPreview(480)
 
 function assetLabel(a: Schemas['AssetView']): string {
   const item = a.itemIndex != null ? `Item ${a.itemIndex + 1} · ` : ''
@@ -119,17 +126,17 @@ onMounted(async () => {
     <template v-if="post">
       <section class="pl-card pl-head">
         <img v-if="cover" :src="cover" alt="" class="pl-cover"
-          referrerpolicy="no-referrer" />
+          referrerpolicy="no-referrer" @mouseenter="hover.show($event, cover)" @mouseleave="hover.hide" />
         <div class="pl-head-main">
           <div class="pl-head-meta">
             <Tag :value="post.productType" severity="secondary" />
-            <span class="pl-muted">@{{ detail?.accountUsername }} · {{ formatDateTime(post.postedAt) }}</span>
+            <span class="pl-muted pl-time">@{{ detail?.accountUsername }} · {{ formatDateTime(post.postedAt) }}</span>
             <a v-if="post.permalink" :href="post.permalink" target="_blank" rel="noopener noreferrer">
               Open on Instagram <i class="pi pi-external-link" />
             </a>
           </div>
           <p class="pl-text" dir="auto">{{ post.caption || '(no caption)' }}</p>
-          <span class="pl-muted">Insights updated {{ formatDateTime(post.lastInsightsAt) }}</span>
+          <span class="pl-muted pl-time">Insights updated {{ formatDateTime(post.lastInsightsAt) }}</span>
           <p class="pl-muted pl-gap">
             To edit the caption or delete this post, use the Instagram app. Instagram's API doesn't support caption
             edits, and post deletion isn't enabled in PageLens.
@@ -172,7 +179,8 @@ onMounted(async () => {
         </div>
         <div v-if="media.assets?.length" class="pl-strip">
           <figure v-for="a in media.assets" :key="a.id">
-            <a :href="assetUrl(a.id!)" target="_blank" rel="noopener"><img :src="assetUrl(a.id!)" :alt="assetLabel(a)" loading="lazy" /></a>
+            <a :href="assetUrl(a.id!)" target="_blank" rel="noopener"><img :src="assetUrl(a.id!)" :alt="assetLabel(a)" loading="lazy"
+              @mouseenter="hover.show($event, assetUrl(a.id!))" @mouseleave="hover.hide" /></a>
             <figcaption class="pl-muted">{{ assetLabel(a) }}</figcaption>
           </figure>
         </div>
@@ -208,8 +216,9 @@ onMounted(async () => {
         </div>
         <SnapshotChart v-if="!showTable" :snapshots="detail?.history ?? []" :metric="chartMetric" :label="chartLabel" />
         <DataTable v-else :value="detail?.history ?? []" size="small" striped-rows>
-          <Column header="Captured"><template #body="{ data }">{{ formatDateTime(data.capturedAt) }}</template></Column>
-          <Column v-for="m in METRICS" :key="m.key" :header="m.label" class="pl-num">
+          <Column header="Captured" style="width: 120px"><template #body="{ data }"><span class="pl-time">{{ formatDateTime(data.capturedAt) }}</span></template></Column>
+          <Column v-for="m in METRICS" :key="m.key" class="pl-num pl-metric">
+            <template #header><i v-tooltip.top="m.label" :class="METRIC_ICONS[m.key].icon" :aria-label="m.label" /></template>
             <template #body="{ data }">{{ formatNumber(data[m.key]) }}</template>
           </Column>
         </DataTable>
@@ -220,6 +229,7 @@ onMounted(async () => {
         <CommentThreads :comments="comments" @changed="loadComments" />
       </section>
     </template>
+    <HoverPreview :preview="hover.preview.value" :size="hover.size" fit="contain" />
   </main>
 </template>
 
@@ -246,6 +256,17 @@ h2 {
   width: auto;
   border-radius: 6px;
   display: block;
+}
+.pl-time {
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+:deep(th.pl-metric), :deep(td.pl-metric) {
+  width: 4.5rem;
+  padding-inline: 0.4rem;
+}
+:deep(th.pl-metric .p-datatable-column-header-content) {
+  justify-content: flex-end;
 }
 .pl-gap-b {
   margin-bottom: 0.75rem;

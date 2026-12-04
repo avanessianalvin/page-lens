@@ -314,6 +314,7 @@ public class WindsorSync {
         }
         insights.insert(mediaId, new Snapshot(at, v.get("reach"), v.get("views"), v.get("likes"), v.get("comments"),
                 v.get("shares"), v.get("saved"), v.get("follows"), v.get("total_interactions"),
-                v.get("profile_visits"), v.get("ig_reels_avg_watch_time"), extra));
+                v.get("profile_visits"), v.get("ig_reels_avg_watch_time"),
+                m.extra().get("reposts") instanceof Number r ? Long.valueOf(r.longValue()) : null, extra));
     }
 }

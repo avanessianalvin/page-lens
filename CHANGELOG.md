@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Full-width pages (owner request, 2026-12-04)
+
+- The dashboard pages and the header now use the whole window width; the 1280 px cap (which left wide blank margins on large screens) is gone. Side padding stays.
+- Logs page: long logger names (e.g. Spring's nested configurer classes) wrap inside the Logger column instead of stretching the table.
+- Logs page: times are in small text on one line. Posts page: an Instagram icon in each row opens the post on Instagram in a new tab, without opening Post detail.
+- **Reposts:** PageLens now requests Meta's `reposts` media metric (FEED, REELS, STORY; added by Meta 2025-12-03). Stored in a new snapshot column `reposts` (migration `V7__snapshot_reposts.sql`, which also copies any values already in `extra_metrics`), so the Posts list can sort by it (`sort=reposts`, also in MCP `list_posts`). Shown on Posts and Post detail (stats, chart, history). Existing posts get it at their next insights refresh. API_NOTES "Verified 2026-12-04".
+- **Compact metric tables:** Posts and the Post detail history table use icon headers (reach, views, likes, comments, shares, saves, reposts…) with the name on hover, narrower metric columns, and small one-line times.
+- Posts page: metric numbers are centered under their icons; the Open on Instagram icon moved into the Media cell (first in the button row, before Re-cache); captions in the table drop blank lines (Post detail shows them as written); hovering a thumbnail for 1 s shows a 240×240 preview next to it. Post detail does the same for the cover and for cached images and frames (up to 480 px, whole image). Shared as `composables/useHoverPreview.ts` + `components/HoverPreview.vue`.
+
 ### Media cache: badges, manual actions and kept videos (owner request, 2026-12-04)
 
 - **Posts page:**

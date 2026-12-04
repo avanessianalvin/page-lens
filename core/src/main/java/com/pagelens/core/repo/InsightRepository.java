@@ -19,7 +19,7 @@ public class InsightRepository {
     /** All metric values nullable: NULL = not returned by the API. {@code extraMetrics} is JSON text. */
     public record Snapshot(Instant capturedAt, Long reach, Long views, Long likes, Long comments, Long shares,
                            Long saves, Long follows, Long totalInteractions, Long profileVisits, Long avgWatchTimeMs,
-                           String extraMetrics) {
+                           Long reposts, String extraMetrics) {
     }
 
     private final JdbcClient jdbc;
@@ -31,16 +31,16 @@ public class InsightRepository {
     public void insert(long mediaId, Snapshot s) {
         jdbc.sql("""
                         INSERT INTO media_insight_snapshot (media_id, captured_at, reach, views, likes, comments, shares,
-                            saves, follows, total_interactions, profile_visits, avg_watch_time_ms, extra_metrics)
+                            saves, follows, total_interactions, profile_visits, avg_watch_time_ms, reposts, extra_metrics)
                         VALUES (:media, :at, :reach, :views, :likes, :comments, :shares, :saves, :follows, :ti, :pv,
-                                :watch, :extra)
+                                :watch, :reposts, :extra)
                         ON CONFLICT (media_id, captured_at) DO NOTHING
                         """)
                 .param("media", mediaId).param("at", ts(s.capturedAt())).param("reach", s.reach())
                 .param("views", s.views()).param("likes", s.likes()).param("comments", s.comments())
                 .param("shares", s.shares()).param("saves", s.saves()).param("follows", s.follows())
                 .param("ti", s.totalInteractions()).param("pv", s.profileVisits()).param("watch", s.avgWatchTimeMs())
-                .param("extra", s.extraMetrics())
+                .param("reposts", s.reposts()).param("extra", s.extraMetrics())
                 .update();
     }
 
@@ -54,6 +54,6 @@ public class InsightRepository {
         return new Snapshot(instant(rs, "captured_at"), lng(rs, "reach"), lng(rs, "views"), lng(rs, "likes"),
                 lng(rs, "comments"), lng(rs, "shares"), lng(rs, "saves"), lng(rs, "follows"),
                 lng(rs, "total_interactions"), lng(rs, "profile_visits"), lng(rs, "avg_watch_time_ms"),
-                rs.getString("extra_metrics"));
+                lng(rs, "reposts"), rs.getString("extra_metrics"));
     }
 }

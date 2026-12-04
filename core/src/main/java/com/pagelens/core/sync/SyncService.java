@@ -77,7 +77,7 @@ public class SyncService {
 
     /** Metric name → snapshot column. Everything else lands in extra_metrics. */
     private static final Set<String> MAPPED_MEDIA_METRICS = Set.of("reach", "views", "likes", "comments", "shares",
-            "saved", "follows", "total_interactions", "profile_visits", "ig_reels_avg_watch_time");
+            "saved", "follows", "total_interactions", "profile_visits", "ig_reels_avg_watch_time", "reposts");
 
     private final AccountRepository accounts;
     private final MediaRepository media;
@@ -485,7 +485,7 @@ public class SyncService {
         }
         return new Snapshot(at, v.get("reach"), v.get("views"), v.get("likes"), v.get("comments"), v.get("shares"),
                 v.get("saved"), v.get("follows"), v.get("total_interactions"), v.get("profile_visits"),
-                v.get("ig_reels_avg_watch_time"), extraJson.isEmpty() ? null : extraJson.toString());
+                v.get("ig_reels_avg_watch_time"), v.get("reposts"), extraJson.isEmpty() ? null : extraJson.toString());
     }
 
     private static Duration days(int n) {

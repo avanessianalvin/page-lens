@@ -58,8 +58,6 @@ async function logout() {
   border-bottom: 1px solid var(--p-content-border-color);
 }
 .pl-header-inner {
-  max-width: 1280px;
-  margin: 0 auto;
   padding: 0.5rem 1.5rem;
   display: flex;
   align-items: center;

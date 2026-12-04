@@ -89,6 +89,15 @@ class SyncServiceTest {
         assertThat(jdbc.sql("SELECT extra_metrics FROM media_insight_snapshot s JOIN media m ON m.id = s.media_id "
                 + "WHERE m.ig_media_id = '18000000000000003'").query(String.class).single())
                 .contains("ig_reels_video_view_total_time");
+        // Reposts get their own column (sortable), not extra_metrics.
+        assertThat(jdbc.sql("SELECT reposts FROM media_insight_snapshot s JOIN media m ON m.id = s.media_id "
+                + "WHERE m.ig_media_id = '18000000000000002'").query(Long.class).single()).isEqualTo(7L);
+        assertThat(jdbc.sql("SELECT count(*) FROM media_insight_snapshot WHERE extra_metrics LIKE '%reposts%'")
+                .query(Long.class).single()).isZero();
+        var byReposts = mediaRepository.query(new com.pagelens.core.repo.MediaRepository.PostQuery(id, null, null, null,
+                "reposts", false, 10, 0)).items();
+        assertThat(byReposts.getFirst().latest().reposts()).isEqualTo(7L);
+        assertThat(byReposts.getLast().latest().reposts()).isNull(); // the Reel returned none: last, not 0
         // Feed post insights returned no views: NULL, not 0.
         assertThat(jdbc.sql("SELECT views FROM media_insight_snapshot s JOIN media m ON m.id = s.media_id "
                 + "WHERE m.ig_media_id = '18000000000000002'").query(Long.class).optional()).isEmpty();
@@ -237,6 +246,8 @@ class SyncServiceTest {
 
     // ------------------------------------------------------------------------------------------ helpers
 
+    @Autowired
+    com.pagelens.core.repo.MediaRepository mediaRepository;
     @Autowired
     com.pagelens.core.auth.TokenService tokenService;
     @Autowired

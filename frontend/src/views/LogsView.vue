@@ -111,9 +111,9 @@ onUnmounted(() => window.clearInterval(timer))
     </div>
 
     <DataTable v-if="tab === 'app'" :value="appRows" size="small" scrollable scroll-height="70vh">
-      <Column header="Time" style="width: 170px"><template #body="{ data }">{{ formatDateTime(data['@timestamp'] as string) }}</template></Column>
+      <Column header="Time" style="width: 140px"><template #body="{ data }"><span class="pl-small pl-time">{{ formatDateTime(data['@timestamp'] as string) }}</span></template></Column>
       <Column header="Level" style="width: 80px"><template #body="{ data }"><Tag :value="data.level" :severity="levelSeverity(data.level)" /></template></Column>
-      <Column header="Logger" style="width: 220px"><template #body="{ data }"><span class="pl-muted pl-small">{{ data.logger_name }}</span></template></Column>
+      <Column header="Logger" style="width: 260px; max-width: 260px"><template #body="{ data }"><span class="pl-muted pl-small pl-wrap">{{ data.logger_name }}</span></template></Column>
       <Column header="Message"><template #body="{ data }"><span class="pl-text pl-small" dir="auto">{{ data.message }}</span></template></Column>
       <Column header="Correlation" style="width: 140px">
         <template #body="{ data }"><a v-if="data.correlationId" href="#" class="pl-small" @click.prevent="follow(data.correlationId as string)">{{ String(data.correlationId).slice(0, 13) }}…</a></template>
@@ -122,7 +122,7 @@ onUnmounted(() => window.clearInterval(timer))
     </DataTable>
 
     <DataTable v-if="tab === 'api'" :value="apiRows" size="small" scrollable scroll-height="70vh">
-      <Column header="Time" style="width: 170px"><template #body="{ data }">{{ formatDateTime(data.createdAt) }}</template></Column>
+      <Column header="Time" style="width: 140px"><template #body="{ data }"><span class="pl-small pl-time">{{ formatDateTime(data.createdAt) }}</span></template></Column>
       <Column field="method" header="Method" style="width: 70px" />
       <Column header="Endpoint"><template #body="{ data }"><code class="pl-small">{{ data.endpoint }}</code></template></Column>
       <Column header="Status" style="width: 110px">
@@ -136,7 +136,7 @@ onUnmounted(() => window.clearInterval(timer))
     </DataTable>
 
     <DataTable v-if="tab === 'audit'" :value="auditRows" size="small" scrollable scroll-height="70vh">
-      <Column header="Time" style="width: 170px"><template #body="{ data }">{{ formatDateTime(data.createdAt) }}</template></Column>
+      <Column header="Time" style="width: 140px"><template #body="{ data }"><span class="pl-small pl-time">{{ formatDateTime(data.createdAt) }}</span></template></Column>
       <Column field="actor" header="Actor" style="width: 90px" />
       <Column field="action" header="Action" />
       <Column field="target" header="Target" />
@@ -145,7 +145,7 @@ onUnmounted(() => window.clearInterval(timer))
     </DataTable>
 
     <DataTable v-if="tab === 'sync'" :value="syncRows" size="small" scrollable scroll-height="70vh">
-      <Column header="Started" style="width: 170px"><template #body="{ data }">{{ formatDateTime(data.startedAt) }}</template></Column>
+      <Column header="Started" style="width: 140px"><template #body="{ data }"><span class="pl-small pl-time">{{ formatDateTime(data.startedAt) }}</span></template></Column>
       <Column header="Account"><template #body="{ data }">@{{ data.accountUsername }}</template></Column>
       <Column field="jobType" header="Job" style="width: 90px" />
       <Column field="triggeredBy" header="By" style="width: 90px" />
@@ -162,6 +162,10 @@ onUnmounted(() => window.clearInterval(timer))
 </template>
 
 <style scoped>
+.pl-wrap {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
 .pl-filters {
   margin-top: 0.75rem;
 }
@@ -173,5 +177,8 @@ onUnmounted(() => window.clearInterval(timer))
 }
 .pl-small {
   font-size: 0.8rem;
+}
+.pl-time {
+  white-space: nowrap;
 }
 </style>

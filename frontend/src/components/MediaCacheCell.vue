@@ -17,6 +17,8 @@ const props = defineProps<{
   mediaType?: string | null
   /** The "latest N posts" sync setting, to tell "next sync" from "not cached". */
   last: number | null
+  /** Instagram link of the post; shows an "Open on Instagram" icon first in the action row. */
+  permalink?: string | null
 }>()
 const emit = defineEmits<{ changed: [] }>()
 
@@ -77,6 +79,8 @@ function doClear() {
         :severity="b.severity" class="pl-mc-tag" />
     </div>
     <div class="pl-mc-actions">
+      <a v-if="permalink" v-tooltip.top="'Open on Instagram'" :href="permalink" target="_blank" rel="noopener noreferrer"
+        class="pl-mc-link" aria-label="Open on Instagram"><i class="pi pi-instagram" /></a>
       <Button v-tooltip.top="tried ? 'Re-cache now (replaces images and frames; a kept video stays)' : 'Cache now'"
         :icon="tried ? 'pi pi-refresh' : 'pi pi-cloud-download'" text rounded size="small"
         :loading="busy === 'cache'" :disabled="busy != null" :aria-label="tried ? 'Re-cache' : 'Cache'" @click="doCache" />
@@ -111,6 +115,19 @@ function doClear() {
 .pl-mc-actions {
   display: flex;
   gap: 0;
+}
+.pl-mc-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.9rem;
+  height: 1.9rem;
+  border-radius: 50%;
+  color: var(--p-text-muted-color);
+}
+.pl-mc-link:hover {
+  background: var(--p-content-hover-background);
+  color: var(--p-primary-color);
 }
 .pl-mc-actions :deep(.p-button) {
   width: 1.9rem;

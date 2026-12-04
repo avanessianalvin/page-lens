@@ -1,14 +1,14 @@
 # The ONE place Instagram metric names live (plan section 12: metric churn).
-# Verified against Meta's v27.0 reference on 2026-11-05; see docs/API_NOTES.md before changing.
+# Verified against Meta's v27.0 reference on 2026-11-05 (reposts added 2026-12-04); see docs/API_NOTES.md before changing.
 # Metrics PageLens doesn't map to a column are kept in the snapshot's extra_metrics JSON.
 # A metric the API rejects is logged as unsupported and skipped. It is never stored as 0.
 
 pagelens:
   instagram:
     media-metrics:
-      FEED: [reach, views, likes, comments, shares, saved, total_interactions, follows, profile_visits]
-      REELS: [reach, views, likes, comments, shares, saved, total_interactions, ig_reels_avg_watch_time, ig_reels_video_view_total_time]
-      STORY: [reach, views, shares, total_interactions, follows, profile_visits, replies]
+      FEED: [reach, views, likes, comments, shares, saved, total_interactions, follows, profile_visits, reposts]
+      REELS: [reach, views, likes, comments, shares, saved, total_interactions, ig_reels_avg_watch_time, ig_reels_video_view_total_time, reposts]
+      STORY: [reach, views, shares, total_interactions, follows, profile_visits, replies, reposts]
     # Only valid for accounts connected with Facebook Login (they include promoted surfaces).
     facebook-login-media-metrics:
       FEED: [total_likes, total_comments, total_views]

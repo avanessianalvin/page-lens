@@ -241,6 +241,16 @@ Seen live on @biaynainfantmassage's first sync (run 10, 339 posts). **Not in Met
 - `GET /{media-id}/insights` returned HTTP 400, code 100, **subcode 2108006** for 29 of the account's oldest posts. Every metric failed: the combined request and each metric on its own (377 calls, no exceptions). The message is commonly reported as "Media Posted Before Business Account Conversion", but that meaning is unconfirmed.
 - **PageLens:** on this subcode it skips the per-metric retries for that post and records all requested metrics as unsupported (`extra_metrics._unsupported`), never as 0. That saves 13 calls per such post on a first sync.
 
+## Verified 2026-12-04: `reposts` media metric
+
+Sources: [Media insights reference](https://developers.facebook.com/docs/instagram-platform/reference/instagram-media/insights) and the [Instagram Platform changelog](https://developers.facebook.com/docs/instagram-platform/changelog), read 2026-12-04.
+
+- `GET /{media-id}/insights?metric=reposts`: "The number of reposts on the IG media minus the number of deleted reposts." Media types `FEED`, `REELS`, `STORY`; lifetime only; no login-type restriction (unlike `total_likes` etc.). Added in the changelog entry of 2025-12-03, "applies to all versions".
+- The same entry adds `reposts` to user (account) insights. Not used by PageLens yet.
+- 2026-04-22: `reposts_count` is also an IG Media **field** (`?fields=reposts_count`), for Facebook Login apps. Not used; the insights metric covers both login types.
+- **PageLens:** `reposts` is requested for FEED, REELS and STORY (`instagram-metrics.yml`) and stored in the snapshot column `reposts` (V7), so the posts list can sort by it. If a media item rejects it, the usual fallback records it as unsupported, never 0.
+- Still to check live: that both accounts return it, including carousels.
+
 ## Still to verify (needs a live account)
 
 - [ ] **Windsor:** each field group (profile, daily, daily totals, media, comments, stories, audience) works with a real key; `date` on daily rows is the metric day; the API works on the free plan.

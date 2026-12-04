@@ -26,7 +26,7 @@ class AnalyticsTest {
     static Post post(long id, String mediaType, String product, String posted, String caption, Long reach, Long ti,
                      Long likes) {
         Snapshot s = reach == null && ti == null && likes == null ? null
-                : new Snapshot(Instant.parse(posted), reach, null, likes, null, null, null, 3L, ti, null, null, null);
+                : new Snapshot(Instant.parse(posted), reach, null, likes, null, null, null, 3L, ti, null, null, null, null);
         return new Post(id, 1, "m" + id, mediaType, product, caption, null, null, null, Instant.parse(posted), false,
                 null, null, null, s, null, null);
     }

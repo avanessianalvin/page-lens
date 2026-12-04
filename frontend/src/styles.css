@@ -30,8 +30,6 @@ body {
 }
 
 .pl-page {
-  max-width: 1280px;
-  margin: 0 auto;
   padding: var(--pl-gap) 1.5rem 3rem;
 }
 

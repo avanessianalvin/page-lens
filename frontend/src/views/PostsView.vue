@@ -13,6 +13,9 @@ import { useAccountsStore } from '@/stores/accounts'
 import { PRODUCT_TYPES, formatDateTime, formatNumber } from '@/format'
 import { postImage } from '@/media'
 import { CACHE_FILTERS } from '@/mediaCache'
+import { METRIC_ICONS, type MetricKey } from '@/metrics'
+import HoverPreview from '@/components/HoverPreview.vue'
+import { useHoverPreview } from '@/composables/useHoverPreview'
 import MediaCacheCell from '@/components/MediaCacheCell.vue'
 
 const store = useAccountsStore()
@@ -27,6 +30,17 @@ const size = ref(25)
 const sort = ref('posted_at')
 const dir = ref<'asc' | 'desc'>('desc')
 const type = ref<string | null>(null)
+
+/** Metric columns: icon headers (name on hover). */
+const METRIC_COLUMNS: { key: MetricKey; field: string; sortable: boolean; value: (p: Schemas['Post']) => number | null | undefined }[] = [
+  { key: 'reach', field: 'latest.reach', sortable: true, value: (p) => p.latest?.reach },
+  { key: 'views', field: 'latest.views', sortable: true, value: (p) => p.latest?.views },
+  { key: 'likes', field: 'likes', sortable: true, value: (p) => p.latest?.likes ?? p.likeCount },
+  { key: 'comments', field: 'comments', sortable: true, value: (p) => p.latest?.comments ?? p.commentsCount },
+  { key: 'shares', field: 'latest.shares', sortable: true, value: (p) => p.latest?.shares },
+  { key: 'saves', field: 'latest.saves', sortable: true, value: (p) => p.latest?.saves },
+  { key: 'reposts', field: 'latest.reposts', sortable: true, value: (p) => p.latest?.reposts },
+]
 const range = ref<Date[] | null>(null)
 const cacheFilter = ref<string | null>(null)
 const selected = ref<Schemas['Post'][]>([])
@@ -39,7 +53,7 @@ let lastDone = -1
 const SORT_KEYS: Record<string, string> = {
   postedAt: 'posted_at', 'latest.reach': 'reach', 'latest.views': 'views', likes: 'likes', comments: 'comments',
   'latest.shares': 'shares', 'latest.saves': 'saves', 'latest.follows': 'follows',
-  'latest.totalInteractions': 'total_interactions',
+  'latest.totalInteractions': 'total_interactions', 'latest.reposts': 'reposts',
 }
 
 function isoDay(d?: Date | null) {
@@ -83,10 +97,14 @@ function onSort(e: DataTableSortEvent) {
   load()
 }
 
+/** Table preview of a caption: blank lines removed (Post detail keeps the caption as written). */
 function caption(p: Schemas['Post']) {
-  const c = p.caption ?? ''
+  const c = (p.caption ?? '').split(/\r?\n/).filter((line) => line.trim() !== '').join('\n')
   return c.length > 90 ? c.slice(0, 90) + '…' : c
 }
+
+/** Big cover preview: shown after hovering a thumbnail for 1 s, next to it. */
+const hover = useHoverPreview(240)
 
 watch([() => store.selectedId, type, range, cacheFilter], () => {
   page.value = 0
@@ -98,7 +116,9 @@ onMounted(async () => {
   call(api.GET('/api/media-cache')).then((v) => (last.value = v.settings?.last ?? null)).catch(() => {})
   refreshQueue()
 })
-onUnmounted(() => window.clearTimeout(queuePoll))
+onUnmounted(() => {
+  window.clearTimeout(queuePoll)
+})
 
 function openPost(e: { originalEvent: Event; data: Schemas['Post'] }) {
   const target = e.originalEvent.target as HTMLElement | null
@@ -197,7 +217,8 @@ function pollQueue() {
       <Column header="" style="width: 60px">
         <template #body="{ data }">
           <img v-if="postImage(data)" :src="postImage(data)!" alt="" class="pl-thumb"
-            loading="lazy" referrerpolicy="no-referrer" />
+            loading="lazy" referrerpolicy="no-referrer" @mouseenter="hover.show($event, postImage(data)!)"
+            @mouseleave="hover.hide" />
           <div v-else class="pl-thumb" />
         </template>
       </Column>
@@ -208,34 +229,25 @@ function pollQueue() {
             severity="secondary" class="pl-type" />
         </template>
       </Column>
+      <Column field="postedAt" header="Posted" sortable style="width: 120px">
+        <template #body="{ data }"><span class="pl-time">{{ formatDateTime(data.postedAt) }}</span></template>
+      </Column>
+      <Column v-for="m in METRIC_COLUMNS" :key="m.key" :field="m.field" :sortable="m.sortable" class="pl-num pl-metric">
+        <template #header>
+          <i v-tooltip.top="METRIC_ICONS[m.key].label"
+            :class="METRIC_ICONS[m.key].icon" :aria-label="METRIC_ICONS[m.key].label" />
+        </template>
+        <template #body="{ data }">{{ formatNumber(m.value(data)) }}</template>
+      </Column>
       <Column header="Media" style="width: 190px">
         <template #body="{ data }">
-          <MediaCacheCell :post-id="data.id" :cache="data.cache" :media-type="data.mediaType" :last="last" @changed="load" />
+          <MediaCacheCell :post-id="data.id" :cache="data.cache" :media-type="data.mediaType" :last="last"
+            :permalink="data.permalink" @changed="load" />
         </template>
-      </Column>
-      <Column field="postedAt" header="Posted" sortable style="width: 150px">
-        <template #body="{ data }">{{ formatDateTime(data.postedAt) }}</template>
-      </Column>
-      <Column field="latest.reach" header="Reach" sortable class="pl-num">
-        <template #body="{ data }">{{ formatNumber(data.latest?.reach) }}</template>
-      </Column>
-      <Column field="latest.views" header="Views" sortable class="pl-num">
-        <template #body="{ data }">{{ formatNumber(data.latest?.views) }}</template>
-      </Column>
-      <Column field="likes" header="Likes" sortable class="pl-num">
-        <template #body="{ data }">{{ formatNumber(data.latest?.likes ?? data.likeCount) }}</template>
-      </Column>
-      <Column field="comments" header="Comments" sortable class="pl-num">
-        <template #body="{ data }">{{ formatNumber(data.latest?.comments ?? data.commentsCount) }}</template>
-      </Column>
-      <Column field="latest.shares" header="Shares" sortable class="pl-num">
-        <template #body="{ data }">{{ formatNumber(data.latest?.shares) }}</template>
-      </Column>
-      <Column field="latest.saves" header="Saves" sortable class="pl-num">
-        <template #body="{ data }">{{ formatNumber(data.latest?.saves) }}</template>
       </Column>
       <template #empty><span class="pl-muted">No posts match. Run a sync from Accounts if this is new.</span></template>
     </DataTable>
+    <HoverPreview :preview="hover.preview.value" :size="hover.size" />
   </main>
 </template>
 
@@ -246,6 +258,18 @@ function pollQueue() {
 }
 :deep(.p-datatable-tbody > tr) {
   cursor: pointer;
+}
+.pl-time {
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+:deep(th.pl-metric), :deep(td.pl-metric) {
+  width: 4.5rem;
+  padding-inline: 0.4rem;
+  text-align: center;
+}
+:deep(th.pl-metric .p-datatable-column-header-content) {
+  justify-content: center;
 }
 .pl-bulk {
   align-items: center;

@@ -67,7 +67,7 @@ public class MediaRepository {
     private static final Map<String, String> SORTS = Map.of(
             "posted_at", "m.posted_at", "reach", "s.reach", "views", "s.views", "likes", "COALESCE(s.likes, m.like_count)",
             "comments", "COALESCE(s.comments, m.comments_count)", "shares", "s.shares", "saves", "s.saves",
-            "follows", "s.follows", "total_interactions", "s.total_interactions");
+            "follows", "s.follows", "total_interactions", "s.total_interactions", "reposts", "s.reposts");
     public static final Set<String> SORT_KEYS = SORTS.keySet();
 
     private static final String POST_SELECT = """
@@ -85,7 +85,7 @@ public class MediaRepository {
                    s.id AS s_id, s.captured_at AS s_captured_at, s.reach AS s_reach, s.views AS s_views,
                    s.likes AS s_likes, s.comments AS s_comments, s.shares AS s_shares, s.saves AS s_saves,
                    s.follows AS s_follows, s.total_interactions AS s_total_interactions,
-                   s.profile_visits AS s_profile_visits, s.avg_watch_time_ms AS s_avg_watch_time_ms,
+                   s.profile_visits AS s_profile_visits, s.avg_watch_time_ms AS s_avg_watch_time_ms, s.reposts AS s_reposts,
                    s.extra_metrics AS s_extra_metrics
             FROM media m
             LEFT JOIN LATERAL (
@@ -281,7 +281,7 @@ public class MediaRepository {
             latest = new InsightRepository.Snapshot(instant(rs, "s_captured_at"), lng(rs, "s_reach"), lng(rs, "s_views"),
                     lng(rs, "s_likes"), lng(rs, "s_comments"), lng(rs, "s_shares"), lng(rs, "s_saves"),
                     lng(rs, "s_follows"), lng(rs, "s_total_interactions"), lng(rs, "s_profile_visits"),
-                    lng(rs, "s_avg_watch_time_ms"), rs.getString("s_extra_metrics"));
+                    lng(rs, "s_avg_watch_time_ms"), lng(rs, "s_reposts"), rs.getString("s_extra_metrics"));
         }
         return new Post(rs.getLong("id"), rs.getLong("account_id"), rs.getString("ig_media_id"),
                 rs.getString("media_type"), rs.getString("media_product_type"), rs.getString("caption"),

@@ -1199,6 +1199,8 @@ export interface components {
             profileVisits?: number;
             /** Format: int64 */
             avgWatchTimeMs?: number;
+            /** Format: int64 */
+            reposts?: number;
             extraMetrics?: string;
         };
         Comment: {
