@@ -24,7 +24,7 @@ async function logout() {
 
 <template>
   <Toast />
-  <ConfirmDialog />
+  <ConfirmDialog :style="{ width: '30rem', maxWidth: '92vw' }" />
   <header v-if="session.authenticated" class="pl-header">
     <div class="pl-header-inner">
       <RouterLink to="/overview" class="pl-brand"><i class="pi pi-chart-bar" /> PageLens</RouterLink>

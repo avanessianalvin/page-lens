@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { onBeforeRouteLeave, useRouter } from 'vue-router'
+import { storeToRefs } from 'pinia'
 import Button from 'primevue/button'
 import Column from 'primevue/column'
 import DataTable, { type DataTablePageEvent, type DataTableSortEvent } from 'primevue/datatable'
@@ -10,6 +11,7 @@ import Tag from 'primevue/tag'
 import { useToast } from 'primevue/usetoast'
 import { api, call, type Schemas } from '@/api/client'
 import { useAccountsStore } from '@/stores/accounts'
+import { usePostsTableStore } from '@/stores/postsTable'
 import { PRODUCT_TYPES, formatDateTime, formatNumber } from '@/format'
 import { postImage } from '@/media'
 import { CACHE_FILTERS } from '@/mediaCache'
@@ -25,11 +27,9 @@ const router = useRouter()
 const rows = ref<Schemas['Post'][]>([])
 const total = ref(0)
 const loading = ref(false)
-const page = ref(0)
-const size = ref(25)
-const sort = ref('posted_at')
-const dir = ref<'asc' | 'desc'>('desc')
-const type = ref<string | null>(null)
+/** Page, sort, filters and scroll live in a store, so going to a post and back keeps them. */
+const table = usePostsTableStore()
+const { page, size, sort, sortField, dir, type, range, cacheFilter } = storeToRefs(table)
 
 /** Metric columns: icon headers (name on hover). */
 const METRIC_COLUMNS: { key: MetricKey; field: string; sortable: boolean; value: (p: Schemas['Post']) => number | null | undefined }[] = [
@@ -41,8 +41,6 @@ const METRIC_COLUMNS: { key: MetricKey; field: string; sortable: boolean; value:
   { key: 'saves', field: 'latest.saves', sortable: true, value: (p) => p.latest?.saves },
   { key: 'reposts', field: 'latest.reposts', sortable: true, value: (p) => p.latest?.reposts },
 ]
-const range = ref<Date[] | null>(null)
-const cacheFilter = ref<string | null>(null)
 const selected = ref<Schemas['Post'][]>([])
 const last = ref<number | null>(null)
 const queue = ref<Schemas['QueueStatus'] | null>(null)
@@ -91,7 +89,9 @@ function onPage(e: DataTablePageEvent) {
 }
 
 function onSort(e: DataTableSortEvent) {
-  sort.value = SORT_KEYS[String(e.sortField)] ?? 'posted_at'
+  const field = e.sortOrder ? String(e.sortField) : undefined
+  sortField.value = field
+  sort.value = (field && SORT_KEYS[field]) || 'posted_at'
   dir.value = e.sortOrder === 1 ? 'asc' : 'desc'
   page.value = 0
   load()
@@ -107,14 +107,26 @@ function caption(p: Schemas['Post']) {
 const hover = useHoverPreview(240)
 
 watch([() => store.selectedId, type, range, cacheFilter], () => {
+  table.accountId = store.selectedId ?? null
   page.value = 0
   load()
 })
 onMounted(async () => {
   if (store.items.length === 0) await store.load()
-  load()
+  if (table.accountId !== (store.selectedId ?? null)) {
+    // another account was selected since: start at the top of its first page
+    table.accountId = store.selectedId ?? null
+    page.value = 0
+    table.scrollY = 0
+  }
+  await load()
+  const y = table.scrollY
+  if (y > 0) nextTick(() => window.scrollTo({ top: y }))
   call(api.GET('/api/media-cache')).then((v) => (last.value = v.settings?.last ?? null)).catch(() => {})
   refreshQueue()
+})
+onBeforeRouteLeave(() => {
+  table.scrollY = window.scrollY
 })
 onUnmounted(() => {
   window.clearTimeout(queuePoll)
@@ -211,7 +223,7 @@ function pollQueue() {
     <DataTable v-else :value="rows" :loading="loading" lazy paginator :rows="size" :total-records="total"
       :rows-per-page-options="[25, 50, 100]" :first="page * size" removable-sort data-key="id"
       v-model:selection="selected"
-      sort-field="postedAt" :sort-order="-1" row-hover striped-rows size="small"
+      :sort-field="sortField" :sort-order="sortField ? (dir === 'asc' ? 1 : -1) : 0" row-hover striped-rows size="small"
       @page="onPage" @sort="onSort" @row-click="openPost">
       <Column selection-mode="multiple" header-style="width: 2.5rem" body-class="pl-select" />
       <Column header="" style="width: 60px">
