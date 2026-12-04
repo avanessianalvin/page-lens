@@ -22,8 +22,9 @@ if not errorlevel 1 (
   exit /b 0
 )
 
-rem Open the browser once the server answers (checks every second, gives up after 2 minutes).
-start "" /b powershell -NoProfile -WindowStyle Hidden -Command "$u='%URL%'; for ($i = 0; $i -lt 120; $i++) { try { if ((Invoke-WebRequest -UseBasicParsing -TimeoutSec 2 ($u + '/actuator/health')).StatusCode -eq 200) { Start-Process $u; break } } catch {}; Start-Sleep -Seconds 1 }"
+rem Open the browser once the server answers (checks every second, gives up after 2 minutes). It runs in its own
+rem minimized window: never "start /b" here, a hidden PowerShell sharing this console would hide this window too.
+start "" /min powershell -NoProfile -WindowStyle Hidden -Command "$u='%URL%'; for ($i = 0; $i -lt 120; $i++) { try { if ((Invoke-WebRequest -UseBasicParsing -TimeoutSec 2 ($u + '/actuator/health')).StatusCode -eq 200) { Start-Process $u; break } } catch {}; Start-Sleep -Seconds 1 }"
 
 echo Starting PageLens on %URL% ... the browser opens when it is ready. Close this window to stop it.
 call "%ROOT%scripts\pagelens-web.cmd" %*
