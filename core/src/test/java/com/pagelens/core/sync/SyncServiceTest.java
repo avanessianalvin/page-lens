@@ -167,6 +167,33 @@ class SyncServiceTest {
     }
 
     @Test
+    void commentsJobFetchesEveryPostWithCommentsAndOnePostCanBeRefreshedAlone() {
+        stubInstagramAccount();
+        long id = connectInstagram();
+        assertThat(sync.run(id, JobType.FULL, Trigger.UI)).isEqualTo(Status.SUCCEEDED);
+        jdbc.sql("DELETE FROM comment").update();
+        jdbc.sql("UPDATE media SET last_comments_at = NULL, comments_count = 0 WHERE ig_media_id = '18000000000000001'").update();
+        jdbc.sql("UPDATE media SET last_comments_at = NULL").update();
+
+        // COMMENTS: posts with comments (or an unknown count) only; the post with 0 comments costs no call.
+        assertThat(sync.run(id, JobType.COMMENTS, Trigger.UI)).isEqualTo(Status.SUCCEEDED);
+        assertThat(count("comment")).isEqualTo(3);
+        var run = syncRuns.recent(id, 1).getFirst();
+        assertThat(run.progressPhase()).isEqualTo("comments");
+        assertThat(run.progressDone()).isEqualTo(run.progressTotal());
+        assertThat(jdbc.sql("SELECT last_comments_at FROM media WHERE ig_media_id = '18000000000000001'")
+                .query(java.sql.Timestamp.class).optional()).isEmpty();
+
+        // One post: its threads again (upserted, no duplicates).
+        long reel = jdbc.sql("SELECT id FROM media WHERE ig_media_id = '18000000000000003'").query(Long.class).single();
+        var r = sync.refreshComments(reel);
+        assertThat(r.errors()).isEmpty();
+        assertThat(r.items()).isPositive();
+        assertThat(count("comment")).isEqualTo(3);
+        assertThat(mediaRepository.commentsFetchedAt(reel)).isPresent();
+    }
+
+    @Test
     void progressIsReadBackAndOnlyWrittenWhileRunning() {
         stubInstagramAccount();
         long id = connectInstagram();

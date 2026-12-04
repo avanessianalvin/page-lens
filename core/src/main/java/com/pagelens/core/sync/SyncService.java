@@ -62,8 +62,10 @@ public class SyncService {
     /**
      * FULL: the regular sync. BACKFILL: everything, all pages. STORIES: live stories only. INSIGHTS: insights of
      * every post (up to 500, least recently refreshed first), nothing else; for when Meta adds a metric.
+     * COMMENTS: comment threads of every post that has comments (up to 500, least recently fetched first); regular
+     * syncs only fetch comments for posts from the last {@code comment-days}.
      */
-    public enum JobType { FULL, BACKFILL, STORIES, INSIGHTS }
+    public enum JobType { FULL, BACKFILL, STORIES, INSIGHTS, COMMENTS }
 
     /** Result of refreshing one post: items stored (details, snapshot, comments) and step errors. */
     public record PostRefresh(long postId, int items, List<String> errors) {
@@ -255,6 +257,7 @@ public class SyncService {
                 case BACKFILL -> full(run, true);
                 case STORIES -> stories(run);
                 case INSIGHTS -> allInsights(run);
+                case COMMENTS -> allComments(run);
             }
         } catch (RuntimeException e) {
             run.errors.add("unexpected: " + e);
@@ -360,6 +363,39 @@ public class SyncService {
         List<SyncCandidate> targets = media.staleOlderPosts(run.account.id(), now.plus(days(1)), now,
                 BACKFILL_INSIGHTS_LIMIT);
         refreshInsights(run, targets, now);
+    }
+
+    /** JobType.COMMENTS: every post with comments, least recently fetched first. */
+    private void allComments(Run run) {
+        Instant now = clock.instant();
+        List<SyncCandidate> targets = media.commentTargets(run.account.id(), BACKFILL_INSIGHTS_LIMIT);
+        for (int i = 0; i < targets.size(); i++) {
+            run.progress("comments", i, targets.size());
+            SyncCandidate c = targets.get(i);
+            if (!run.step("comments " + c.igMediaId(), () -> syncComments(run, c, now))) {
+                return;
+            }
+        }
+        run.progress("comments", targets.size(), targets.size());
+    }
+
+    /** Re-reads one post's comment threads now (with replies). Synchronous; works during a sync. */
+    public PostRefresh refreshComments(long mediaId) {
+        MediaRepository.Post p = media.findPost(mediaId)
+                .orElseThrow(() -> new IllegalArgumentException("Unknown post " + mediaId));
+        if (p.story()) {
+            throw new IllegalStateException("Stories have no comments to read; replies to stories are messages");
+        }
+        Account account = accounts.findById(p.accountId())
+                .orElseThrow(() -> new IllegalArgumentException("Unknown account " + p.accountId()));
+        Run run = new Run(-1, account, tokens.ref(account));
+        try (var ignored = CorrelationId.open("post")) {
+            run.step("comments", () -> syncComments(run, new SyncCandidate(p.id(), p.igMediaId(), p.productType(),
+                    false, p.postedAt(), p.lastInsightsAt()), clock.instant()));
+            log.info("Comments of post {} of @{} refreshed: {} items, {} errors", mediaId, account.username(),
+                    run.items, run.errors.size());
+        }
+        return new PostRefresh(mediaId, run.items, List.copyOf(run.errors));
     }
 
     /**

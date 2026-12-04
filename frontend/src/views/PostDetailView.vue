@@ -91,6 +91,18 @@ function removeVideo() {
 
 /** After a media action: the post (badges) and its media panel. */
 const refreshing = ref(false)
+const refreshingComments = ref(false)
+
+/** Re-reads this post's comments from Instagram, then reloads them. */
+async function refreshComments() {
+  refreshingComments.value = true
+  try {
+    await refreshPost(Number(props.id), toast, 'comments')
+    await loadComments()
+  } finally {
+    refreshingComments.value = false
+  }
+}
 
 /** Re-reads this post from Instagram, then reloads everything shown here. */
 async function refreshFromInstagram() {
@@ -246,7 +258,16 @@ onMounted(async () => {
       </section>
 
       <section class="pl-card">
-        <h2>Comments <span class="pl-muted">({{ comments.length }} threads)</span></h2>
+        <div class="pl-section-head">
+          <h2>Comments <span class="pl-muted">({{ comments.length }} threads<template v-if="post.commentsCount != null">
+            · {{ formatNumber(post.commentsCount) }} on Instagram</template>)</span></h2>
+          <Button v-if="!post.story" v-tooltip.top="'Fetch this post’s comments and replies from Instagram now'"
+            label="Refresh comments" icon="pi pi-comments" size="small" text :loading="refreshingComments"
+            :disabled="refreshingComments" @click="refreshComments" />
+        </div>
+        <p v-if="!comments.length && (post.commentsCount ?? 0) > 0" class="pl-muted pl-gap">
+          Not fetched yet: syncs fetch comments only for posts from the last 14 days. Use Refresh comments.
+        </p>
         <CommentThreads :comments="comments" @changed="loadComments" />
       </section>
     </template>
@@ -328,6 +349,12 @@ h2 {
 .pl-head {
   display: flex;
   gap: 1.25rem;
+}
+.pl-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
 }
 .pl-refresh-row {
   display: flex;

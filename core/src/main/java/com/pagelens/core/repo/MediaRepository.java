@@ -185,6 +185,20 @@ public class MediaRepository {
                 .param("acc", accountId).param("since", ts(since)).query(MediaRepository::candidate).list();
     }
 
+    /**
+     * Posts for a full comments refresh: non-story posts with comments (or an unknown count), least recently
+     * fetched first, so a second run continues where the first stopped.
+     */
+    public List<SyncCandidate> commentTargets(long accountId, int limit) {
+        return jdbc.sql("""
+                        SELECT id, ig_media_id, media_product_type, is_story, posted_at, last_insights_at FROM media
+                        WHERE account_id = :acc AND is_story = FALSE AND (comments_count IS NULL OR comments_count > 0)
+                        ORDER BY last_comments_at NULLS FIRST, posted_at DESC
+                        LIMIT :limit
+                        """)
+                .param("acc", accountId).param("limit", limit).query(MediaRepository::candidate).list();
+    }
+
     /** Older posts whose insights are stale, stalest first, capped at {@code limit}. */
     public List<SyncCandidate> staleOlderPosts(long accountId, Instant postedBefore, Instant insightsBefore, int limit) {
         return jdbc.sql("""
@@ -197,6 +211,12 @@ public class MediaRepository {
                 .param("acc", accountId).param("postedBefore", ts(postedBefore))
                 .param("insightsBefore", ts(insightsBefore)).param("limit", limit)
                 .query(MediaRepository::candidate).list();
+    }
+
+    /** When this post's comments were last fetched from Instagram; empty if never. */
+    public Optional<Instant> commentsFetchedAt(long mediaId) {
+        return jdbc.sql("SELECT last_comments_at FROM media WHERE id = :id").param("id", mediaId)
+                .query((rs, n) -> Optional.ofNullable(instant(rs, "last_comments_at"))).optional().flatMap(o -> o);
     }
 
     public void markInsightsFetched(long mediaId, Instant at) {

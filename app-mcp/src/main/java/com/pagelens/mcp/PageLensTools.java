@@ -138,8 +138,10 @@ public class PageLensTools {
                 this::postDetails));
 
         tools.add(tool("get_post_comments", "Post comments",
-                "Comment threads on a post (newest first), each with its replies. Comments are synced for posts "
-                        + "from the last 14 days.",
+                "Comment threads on a post (newest first), each with its replies, from PageLens's local copy. "
+                        + "Regular syncs fetch comments only for posts from the last 14 days; commentsFetchedAt is "
+                        + "absent if this post's comments were never fetched (commentCount still says how many there "
+                        + "are). sync_now with job COMMENTS fetches them for all posts.",
                 new ToolArgs.Schema().prop("post_id", "integer", "PageLens post id from list_posts.").required("post_id")
                         .prop("limit", "integer", "Max top-level comments (default 50, max 200)."),
                 this::postComments));
@@ -217,12 +219,14 @@ public class PageLensTools {
 
         if (props.syncToolEnabled()) {
             tools.add(new SyncToolSpecification(Tool.builder("sync_now", new ToolArgs.Schema().account()
-                            .enumProp("job", List.of("FULL", "STORIES"), "Default FULL.").build())
+                            .enumProp("job", SYNC_JOBS, "Default FULL.").build())
                     .title("Sync now")
                     .description("Starts a background sync from Instagram for one account and returns its run id; "
                             + "poll get_sync_status for the result. Reads from Instagram only (nothing is posted "
                             + "or changed there) but spends API rate budget, so don't call it repeatedly. "
-                            + "job FULL refreshes everything; STORIES only live stories.")
+                            + "job FULL refreshes everything recent; STORIES only live stories; INSIGHTS re-reads "
+                            + "the insights of every post (up to 500); COMMENTS fetches the comments of every post "
+                            + "that has any (up to 500). INSIGHTS and COMMENTS make one call per post.")
                     .annotations(new ToolAnnotations(null, false, false, false, true, null))
                     .build(), (exchange, req) -> call("sync_now", req.arguments(), this::syncNow)));
         }
@@ -402,7 +406,7 @@ public class PageLensTools {
 
     private Object postComments(ToolArgs a) {
         long id = a.requiredLong("post_id");
-        media.findPost(id).orElseThrow(() -> new IllegalArgumentException("No post with id " + id));
+        var post = media.findPost(id).orElseThrow(() -> new IllegalArgumentException("No post with id " + id));
         McpViews v = views();
         List<Map<String, Object>> threads = new ArrayList<>();
         for (Comment c : comments.threads(id, a.integer("limit", 50, 1, 200))) {
@@ -410,7 +414,12 @@ public class PageLensTools {
             t.put("replies", c.replies().stream().map(r -> comment(r, v)).toList());
             threads.add(t);
         }
-        return Map.of("postId", id, "threads", threads);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("postId", id);
+        out.put("commentCount", post.commentsCount());
+        out.put("commentsFetchedAt", v.time(media.commentsFetchedAt(id).orElse(null)));
+        out.put("threads", threads);
+        return out;
     }
 
     private static Map<String, Object> comment(Comment c, McpViews v) {
@@ -549,12 +558,14 @@ public class PageLensTools {
         return m;
     }
 
+    private static final List<String> SYNC_JOBS = List.of("FULL", "STORIES", "INSIGHTS", "COMMENTS");
+
     private Object syncNow(ToolArgs a) {
         Account acc = analysis.resolveAccount(a.str("account"));
         String requested = a.str("job");
         String job = requested == null ? "FULL" : requested.toUpperCase(java.util.Locale.ROOT);
-        if (!List.of("FULL", "STORIES").contains(job)) {
-            throw new IllegalArgumentException("job must be FULL or STORIES");
+        if (!SYNC_JOBS.contains(job)) {
+            throw new IllegalArgumentException("job must be one of " + SYNC_JOBS);
         }
         long runId;
         try {

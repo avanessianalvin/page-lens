@@ -148,6 +148,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/posts/{id}/comments/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["refreshComments"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/media-cache/retry-failed": {
         parameters: {
             query?: never;
@@ -1862,6 +1878,28 @@ export interface operations {
             };
         };
     };
+    refreshComments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PostRefresh"];
+                };
+            };
+        };
+    };
     retryFailed: {
         parameters: {
             query?: never;
@@ -2045,7 +2083,7 @@ export interface operations {
     syncNow: {
         parameters: {
             query?: {
-                job?: "FULL" | "BACKFILL" | "STORIES" | "INSIGHTS";
+                job?: "FULL" | "BACKFILL" | "STORIES" | "INSIGHTS" | "COMMENTS";
             };
             header?: never;
             path: {

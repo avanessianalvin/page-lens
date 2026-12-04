@@ -91,6 +91,13 @@ public class PostController {
         return sync.refreshPost(id);
     }
 
+    /** Re-reads one post's comments (threads and replies) from Instagram now. 422 for stories and read-only accounts. */
+    @PostMapping("/posts/{id}/comments/refresh")
+    public com.pagelens.core.sync.SyncService.PostRefresh refreshComments(@PathVariable long id) {
+        media.findPost(id).orElseThrow(() -> new NotFoundException("Post " + id));
+        return sync.refreshComments(id);
+    }
+
     @GetMapping("/posts/{id}/comments")
     public List<Comment> comments(@PathVariable long id, @RequestParam(defaultValue = "100") int limit) {
         media.findPost(id).orElseThrow(() -> new NotFoundException("Post " + id));

@@ -160,6 +160,19 @@ function refreshInsights(account: Schemas['Account']) {
   })
 }
 
+/** Fetches the comments of every post that has any (up to 500 per run). */
+function refreshAllComments(account: Schemas['Account']) {
+  confirm.require({
+    header: 'Refresh all comments?',
+    message: 'This fetches the comments and replies of every post of @' + account.username + ' that has comments '
+      + '(up to 500 posts per run, least recently fetched first), one request per post. Regular syncs only fetch '
+      + 'comments for posts from the last 14 days. It takes a few minutes; the progress shows here.',
+    acceptLabel: 'Refresh',
+    rejectLabel: 'Cancel',
+    accept: () => syncNow(account.id!, false, 'COMMENTS'),
+  })
+}
+
 async function syncAll() {
   const res = await call(api.POST('/api/accounts/sync-all'))
   toast.add({
@@ -171,11 +184,18 @@ async function syncAll() {
   await loadRuns()
 }
 
-async function syncNow(id: number, quiet = false, job: 'FULL' | 'INSIGHTS' = 'FULL') {
+type Job = 'FULL' | 'INSIGHTS' | 'COMMENTS'
+const JOB_STARTED: Record<Job, string> = {
+  FULL: 'Sync started',
+  INSIGHTS: 'Insights refresh started',
+  COMMENTS: 'Comments refresh started',
+}
+
+async function syncNow(id: number, quiet = false, job: Job = 'FULL') {
   starting.value.add(id)
   try {
     await call(api.POST('/api/accounts/{id}/sync', { params: { path: { id }, query: { job } } }))
-    if (!quiet) toast.add({ severity: 'info', summary: job === 'INSIGHTS' ? 'Insights refresh started' : 'Sync started', life: 3000 })
+    if (!quiet) toast.add({ severity: 'info', summary: JOB_STARTED[job], life: 3000 })
     await loadRuns()
   } catch (e) {
     toast.add({ severity: 'warn', summary: 'Sync not started', detail: String(e), life: 5000 })
@@ -367,6 +387,10 @@ onUnmounted(() => window.clearInterval(poll))
           label="Refresh insights" icon="pi pi-chart-line" size="small" severity="secondary" outlined
           :disabled="isSyncing(item.account?.id) || item.account?.status !== 'ACTIVE' || item.account?.loginType === 'IMPORT' || item.account?.loginType === 'WINDSOR'"
           @click="refreshInsights(item.account!)" />
+        <Button v-tooltip.left="'Fetch the comments of every post (syncs only fetch the last 14 days)'"
+          label="Refresh comments" icon="pi pi-comments" size="small" severity="secondary" outlined
+          :disabled="isSyncing(item.account?.id) || item.account?.status !== 'ACTIVE' || item.account?.loginType === 'IMPORT' || item.account?.loginType === 'WINDSOR'"
+          @click="refreshAllComments(item.account!)" />
         <Button label="Posts" icon="pi pi-images" size="small" severity="secondary" outlined
           @click="store.select(item.account!.id!); router.push('/posts')" />
         <Button label="Disconnect" icon="pi pi-trash" size="small" severity="danger" text

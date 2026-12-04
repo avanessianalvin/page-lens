@@ -162,6 +162,8 @@ class PageLensMcpProtocolTest {
         JsonNode comments = callTool("get_post_comments", "{\"post_id\":" + reelId + "}");
         assertThat(comments.path("threads").path(0).path("replies").path(0).path("username").asString())
                 .isEqualTo("pagelens.test");
+        assertThat(comments.path("commentCount").isNumber()).isTrue();
+        assertThat(comments.path("commentsFetchedAt").asString()).isNotBlank(); // the reel is recent: synced
 
         JsonNode formats = callTool("compare_formats", "{\"period\":\"all\"}");
         assertThat(formats.path("formats").size()).isEqualTo(3);

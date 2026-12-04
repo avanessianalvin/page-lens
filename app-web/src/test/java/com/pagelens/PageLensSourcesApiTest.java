@@ -106,6 +106,8 @@ class PageLensSourcesApiTest {
         assertThat(mvc.post().uri("/api/posts/" + postId + "/refresh").with(OWNER).with(csrf()))
                 .hasStatus(422).bodyJson().extractingPath("$.detail").asString().contains("read-only");
         assertThat(mvc.post().uri("/api/posts/999999/refresh").with(OWNER).with(csrf())).hasStatus(404);
+        assertThat(mvc.post().uri("/api/posts/" + postId + "/comments/refresh").with(OWNER).with(csrf()))
+                .hasStatus(422).bodyJson().extractingPath("$.detail").asString().contains("read-only");
 
         MockMultipartFile wrong = new MockMultipartFile("file", "x.csv", "text/csv", "a,b\n1,2\n".getBytes(StandardCharsets.UTF_8));
         assertThat(mvc.post().uri("/api/sources/import/business-suite").multipart().file(wrong).with(OWNER).with(csrf()))
