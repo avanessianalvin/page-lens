@@ -45,6 +45,20 @@ public final class TestMedia {
                 "-filter_complex", "[0][1][2]concat=n=3:v=1:a=0,format=yuv420p"));
     }
 
+    /**
+     * A 6.7 s MP4 whose clips dip to black between them, like a crossfade edit: red 2 s, black 0.4 s, test pattern
+     * 2 s, black 0.3 s, blue 2 s. Scene detection fires at 2.0 s and 4.4 s, where the screen is black.
+     */
+    public static byte[] videoWithDipsToBlack(Path ffmpeg, Path dir) {
+        return video(ffmpeg, dir, "dips.mp4", List.of(
+                "-f", "lavfi", "-i", "color=c=red:s=360x640:d=2,format=yuv420p",
+                "-f", "lavfi", "-i", "color=c=black:s=360x640:d=0.4,format=yuv420p",
+                "-f", "lavfi", "-i", "testsrc=s=360x640:d=2",
+                "-f", "lavfi", "-i", "color=c=black:s=360x640:d=0.3,format=yuv420p",
+                "-f", "lavfi", "-i", "color=c=blue:s=360x640:d=2,format=yuv420p",
+                "-filter_complex", "[0][1][2][3][4]concat=n=5:v=1:a=0,format=yuv420p"));
+    }
+
     /** A 4 s MP4 of one static shot (no cuts). */
     public static byte[] staticVideo(Path ffmpeg, Path dir) {
         return video(ffmpeg, dir, "static.mp4", List.of("-f", "lavfi", "-i", "color=c=green:s=360x640:d=4,format=yuv420p"));

@@ -78,6 +78,7 @@ public class FrameExtractor {
             kept = new ArrayList<>(kept);
             kept.addAll(evenlySpaced(video, outDir, s, scale, kept.size()));
         }
+        kept = brighten(video, outDir, kept, scale);
         // Rename the kept frames to their final names, drop the rest.
         List<Frame> out = new ArrayList<>();
         for (int i = 0; i < kept.size(); i++) {
@@ -129,6 +130,91 @@ public class FrameExtractor {
                 .toList();
     }
 
+    /**
+     * Average brightness (0–255, per pixel the brightest of R, G, B) below which a frame counts as dark: a fade or dip
+     * to black between clips. The brightest channel, not luma, so a saturated blue or red scene isn't "dark".
+     */
+    static final double DARK_BRIGHTNESS = 40;
+    /** How far after a dark frame to look for a usable one, in order (seconds). */
+    static final double[] FORWARD_STEPS = {0.5, 1, 1.5, 2, 3};
+
+    /**
+     * Replaces dark frames: scene detection fires on fades to black, so the frame it keeps there is black. For each
+     * dark frame, takes one a little later (not past the next kept frame or the end) and keeps the first that isn't
+     * dark; drops the frame if all are. Measured live 2026-12-04: dips to black last 0.25–0.5 s (ffmpeg YAVG 16–22
+     * against ~110), so +0.5 s is usually enough. If every frame is dark the first one stays, so a video keeps a frame.
+     */
+    private List<Frame> brighten(Path video, Path outDir, List<Frame> kept, String scale) {
+        List<Frame> out = new ArrayList<>();
+        Long endMs = null;
+        for (int i = 0; i < kept.size(); i++) {
+            Frame f = kept.get(i);
+            if (!dark(f.path())) {
+                out.add(f);
+                continue;
+            }
+            long limit;
+            if (i + 1 < kept.size()) {
+                limit = kept.get(i + 1).positionMs() - 500;
+            } else {
+                if (endMs == null) {
+                    endMs = Math.round(duration(video) * 1000);
+                }
+                limit = endMs > 0 ? endMs - 100 : Long.MAX_VALUE;
+            }
+            for (double step : FORWARD_STEPS) {
+                long t = f.positionMs() + Math.round(step * 1000);
+                if (t >= limit) {
+                    break;
+                }
+                Path file = outDir.resolve(String.format(Locale.ROOT, "fwd-%02d-%02d.jpg", i, Math.round(step * 10)));
+                grab(video, t, scale, file);
+                if (Files.exists(file) && !dark(file)) {
+                    out.add(new Frame(f.index(), file, t, f.score()));
+                    break;
+                }
+            }
+        }
+        if (out.isEmpty() && !kept.isEmpty()) {
+            out.add(kept.getFirst());
+        }
+        return out;
+    }
+
+    /** True if the image's average brightness is below {@link #DARK_BRIGHTNESS} (every 4th pixel); unreadable = not dark. */
+    static boolean dark(Path jpg) {
+        return meanBrightness(jpg) < DARK_BRIGHTNESS;
+    }
+
+    static double meanBrightness(Path jpg) {
+        try {
+            java.awt.image.BufferedImage img = javax.imageio.ImageIO.read(jpg.toFile());
+            if (img == null) {
+                return 255;
+            }
+            double sum = 0;
+            long n = 0;
+            for (int y = 0; y < img.getHeight(); y += 4) {
+                for (int x = 0; x < img.getWidth(); x += 4) {
+                    int rgb = img.getRGB(x, y);
+                    sum += Math.max((rgb >> 16) & 0xff, Math.max((rgb >> 8) & 0xff, rgb & 0xff));
+                    n++;
+                }
+            }
+            return n == 0 ? 255 : sum / n;
+        } catch (IOException e) {
+            return 255;
+        }
+    }
+
+    /** One frame at {@code ms} into {@code file}. */
+    private void grab(Path video, long ms, String scale, Path file) {
+        Path ffmpeg = ffmpeg().orElseThrow(() -> new FfmpegException("ffmpeg not found"));
+        run(List.of(ffmpeg.toString(), "-hide_banner", "-nostdin", "-y", "-ss",
+                String.format(Locale.ROOT, "%.3f", ms / 1000.0), "-i", video.toString(), "-an", "-frames:v", "1",
+                "-vf", scale, "-q:v", "3", file.toString()));
+    }
+
     private List<Frame> evenlySpaced(Path video, Path outDir, MediaCacheSettings.Values s, String scale, int have) {
         double seconds = duration(video);
         int count = Math.min(s.fallbackFrames(), s.maxFrames() - have);
@@ -136,12 +222,10 @@ public class FrameExtractor {
         if (seconds <= 0 || count <= 0) {
             return out;
         }
-        Path ffmpeg = ffmpeg().orElseThrow();
         for (int k = 1; k <= count; k++) {
             double t = seconds * k / (count + 1);
             Path file = outDir.resolve(String.format(Locale.ROOT, "even-%02d.jpg", k));
-            run(List.of(ffmpeg.toString(), "-hide_banner", "-nostdin", "-y", "-ss", String.format(Locale.ROOT, "%.3f", t),
-                    "-i", video.toString(), "-an", "-frames:v", "1", "-vf", scale, "-q:v", "3", file.toString()));
+            grab(video, Math.round(t * 1000), scale, file);
             if (Files.exists(file)) {
                 out.add(new Frame(-1, file, Math.round(t * 1000), 0));
             }
@@ -233,7 +317,7 @@ public class FrameExtractor {
         try (Stream<Path> files = Files.list(dir)) {
             files.filter(p -> {
                 String n = p.getFileName().toString();
-                return n.startsWith("tmp-") || n.startsWith("even-");
+                return n.startsWith("tmp-") || n.startsWith("even-") || n.startsWith("fwd-");
             }).forEach(p -> {
                 try {
                     Files.deleteIfExists(p);

@@ -109,6 +109,50 @@ class FrameExtractorTest {
         assertThat(frames).allMatch(f -> Files.exists(f.path()));
     }
 
+    @Test
+    void darkMeansNearBlackNotJustASaturatedColour() throws Exception {
+        Path black = tmp.resolve("black.jpg");
+        Path blue = tmp.resolve("blue.jpg");
+        Path grey = tmp.resolve("grey.jpg");
+        solid(black, java.awt.Color.BLACK);
+        solid(blue, java.awt.Color.BLUE);
+        solid(grey, new java.awt.Color(30, 30, 30));
+
+        assertThat(FrameExtractor.dark(black)).isTrue();
+        assertThat(FrameExtractor.dark(grey)).isTrue();
+        assertThat(FrameExtractor.dark(blue)).isFalse(); // luma ~29, but nothing like a fade to black
+        assertThat(FrameExtractor.dark(tmp.resolve("missing.jpg"))).isFalse();
+    }
+
+    @Test
+    void framesOnADipToBlackMoveForwardToTheNextShot() throws Exception {
+        FrameExtractor fx = extractor();
+        assumeTrue(fx.available(), "ffmpeg not installed");
+        Path video = tmp.resolve("dips.mp4");
+        Files.write(video, TestMedia.videoWithDipsToBlack(fx.ffmpeg().orElseThrow(), tmp.resolve("gen")));
+        Path out = Files.createDirectories(tmp.resolve("out"));
+
+        List<Frame> frames = fx.extract(video, out, DEFAULTS);
+
+        // Scene detection picks 2.0 s and 4.4 s (black); each moves 0.5 s forward into the next shot.
+        assertThat(frames).extracting(Frame::positionMs).containsExactly(0L, 2500L, 4900L);
+        assertThat(frames).noneMatch(f -> FrameExtractor.dark(f.path()));
+        try (var files = Files.list(out)) {
+            assertThat(files.map(p -> p.getFileName().toString())).containsExactlyInAnyOrder(
+                    "frame-0.jpg", "frame-1.jpg", "frame-2.jpg");
+        }
+    }
+
+    /** A plain one-colour JPEG (TestMedia.image adds a white square). */
+    private static void solid(Path file, java.awt.Color c) throws Exception {
+        var img = new java.awt.image.BufferedImage(64, 64, java.awt.image.BufferedImage.TYPE_INT_RGB);
+        var g = img.createGraphics();
+        g.setColor(c);
+        g.fillRect(0, 0, 64, 64);
+        g.dispose();
+        javax.imageio.ImageIO.write(img, "jpg", file.toFile());
+    }
+
     private static Frame f(long ms, double score) {
         return new Frame(0, Path.of("x"), ms, score);
     }
