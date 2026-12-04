@@ -80,6 +80,14 @@ class SyncServiceTest {
 
         assertThat(count("media")).isEqualTo(3);
         assertThat(count("media_insight_snapshot")).isEqualTo(3);
+        // Live progress was recorded on the run row; each phase reports done <= total.
+        var progress = jdbc.sql("SELECT progress_phase, progress_done, progress_total FROM sync_run "
+                + "ORDER BY id DESC LIMIT 1").query((rs, n) -> new Object[] {rs.getString(1),
+                rs.getObject(2), rs.getObject(3)}).single();
+        assertThat(progress[0]).isNotNull();
+        if (progress[2] != null) {
+            assertThat((Integer) progress[1]).isLessThanOrEqualTo((Integer) progress[2]);
+        }
         assertThat(count("comment")).isEqualTo(3); // 2 threads + 1 reply
         assertThat(jdbc.sql("SELECT count(*) FROM comment WHERE parent_id IS NOT NULL").query(Long.class).single()).isEqualTo(1);
         assertThat(jdbc.sql("SELECT media_product_type FROM media WHERE ig_media_id = '18000000000000001'")
@@ -120,6 +128,25 @@ class SyncServiceTest {
         assertThat(count("account_daily_metric")).isEqualTo(4);
         assertThat(count("audience_snapshot")).isEqualTo(16);
         assertThat(count("media_insight_snapshot")).isEqualTo(5); // 2 recent posts refreshed; old post not yet stale
+    }
+
+    @Test
+    void progressIsReadBackAndOnlyWrittenWhileRunning() {
+        stubInstagramAccount();
+        long id = connectInstagram();
+        long run = syncRuns.start(id, "FULL", "ui", "test");
+        syncRuns.progress(run, "insights", 15, 101);
+        var r = syncRuns.find(run).orElseThrow();
+        assertThat(r.progressPhase()).isEqualTo("insights");
+        assertThat(r.progressDone()).isEqualTo(15);
+        assertThat(r.progressTotal()).isEqualTo(101);
+
+        syncRuns.progress(run, "media", null, null);
+        assertThat(syncRuns.find(run).orElseThrow().progressTotal()).isNull();
+
+        syncRuns.finish(run, Status.SUCCEEDED, 3, null);
+        syncRuns.progress(run, "comments", 1, 2); // late update from a finished run is ignored
+        assertThat(syncRuns.find(run).orElseThrow().progressPhase()).isEqualTo("media");
     }
 
     @Test
@@ -248,6 +275,8 @@ class SyncServiceTest {
 
     @Autowired
     com.pagelens.core.repo.MediaRepository mediaRepository;
+    @Autowired
+    com.pagelens.core.repo.SyncRunRepository syncRuns;
     @Autowired
     com.pagelens.core.auth.TokenService tokenService;
     @Autowired

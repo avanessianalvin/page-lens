@@ -205,6 +205,15 @@ public class SyncService {
             return !aborted;
         }
 
+        /** Live progress for the dashboard; never fails the sync. */
+        void progress(String phase, Integer done, Integer total) {
+            try {
+                runs.progress(runId, phase, done, total);
+            } catch (RuntimeException e) {
+                log.debug("Could not record sync progress: {}", e.getMessage());
+            }
+        }
+
         void abort(String step, String reason) {
             aborted = true;
             errors.add(step + ": " + reason);
@@ -285,6 +294,7 @@ public class SyncService {
             return;
         }
         boolean firstSync = media.countForAccount(run.account.id()) == 0;
+        run.progress("media", null, null);
         if (!run.step("media", () -> syncMedia(run, backfill || firstSync, now))) {
             return;
         }
@@ -293,13 +303,18 @@ public class SyncService {
         int olderLimit = backfill || firstSync ? BACKFILL_INSIGHTS_LIMIT : props.olderRefreshBatch();
         targets.addAll(media.staleOlderPosts(run.account.id(), now.minus(days(props.recentDays())),
                 now.minus(days(props.olderRefreshDays())), olderLimit));
-        for (SyncCandidate c : targets) {
+        for (int i = 0; i < targets.size(); i++) {
+            run.progress("insights", i, targets.size());
+            SyncCandidate c = targets.get(i);
             if (!run.step("insights " + c.igMediaId(), () -> syncMediaInsights(run, c, now))) {
                 return;
             }
         }
 
-        for (SyncCandidate c : media.recentPosts(run.account.id(), now.minus(days(props.commentDays())))) {
+        List<SyncCandidate> commentTargets = media.recentPosts(run.account.id(), now.minus(days(props.commentDays())));
+        for (int i = 0; i < commentTargets.size(); i++) {
+            run.progress("comments", i, commentTargets.size());
+            SyncCandidate c = commentTargets.get(i);
             if (!run.step("comments " + c.igMediaId(), () -> syncComments(run, c, now))) {
                 return;
             }
@@ -308,11 +323,13 @@ public class SyncService {
         int dayCount = backfill || !daily.hasAny(run.account.id()) ? props.backfillDays() : props.dailyLookbackDays();
         for (int i = dayCount; i >= 0; i--) {
             LocalDate day = today.minusDays(i);
+            run.progress("daily", dayCount - i, dayCount + 1);
             if (!run.step("daily " + day, () -> syncDay(run, day))) {
                 return;
             }
         }
 
+        run.progress("audience", null, null);
         if (!run.step("audience", () -> syncAudience(run, now, today))) {
             return;
         }
@@ -325,7 +342,8 @@ public class SyncService {
             return;
         }
         run.step("media-cache", () -> {
-            MediaCacheService.Outcome o = mediaCache.cacheAccount(run.ref, run.account.id(), storiesOnly);
+            MediaCacheService.Outcome o = mediaCache.cacheAccount(run.ref, run.account.id(), storiesOnly,
+                    (done, total) -> run.progress("media-cache", done, total));
             run.items += o.cached();
             o.warnings().forEach(w -> log.warn("Media cache for @{}: {}", run.account.username(), w));
             if (!o.errors().isEmpty()) {
@@ -454,7 +472,9 @@ public class SyncService {
             }
             throw e;
         }
-        for (IgMedia story : live) {
+        for (int i = 0; i < live.size(); i++) {
+            run.progress("stories", i, live.size());
+            IgMedia story = live.get(i);
             run.step("story " + story.id(), () -> {
                 long mediaId = media.upsert(run.account.id(), story, true, json.writeValueAsString(story.raw()));
                 run.items++;

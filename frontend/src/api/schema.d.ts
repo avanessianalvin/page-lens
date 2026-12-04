@@ -1062,6 +1062,11 @@ export interface components {
             /** Format: int32 */
             itemsFetched?: number;
             errorMessage?: string;
+            progressPhase?: string;
+            /** Format: int32 */
+            progressDone?: number;
+            /** Format: int32 */
+            progressTotal?: number;
         };
         SourcesStatus: {
             windsorConfigured?: boolean;

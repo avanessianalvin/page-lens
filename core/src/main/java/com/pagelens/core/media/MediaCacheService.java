@@ -18,6 +18,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BiConsumer;
 import java.util.stream.Stream;
 
 import org.slf4j.Logger;
@@ -96,6 +97,12 @@ public class MediaCacheService {
      * must stop); every other problem is recorded on the post and reported in the outcome.
      */
     public Outcome cacheAccount(AccountRef ref, long accountId, boolean storiesOnly) {
+        return cacheAccount(ref, accountId, storiesOnly, (done, total) -> { });
+    }
+
+    /** As above, reporting (done, total) after each post for the sync progress bar. */
+    public Outcome cacheAccount(AccountRef ref, long accountId, boolean storiesOnly,
+                                BiConsumer<Integer, Integer> progress) {
         Instant now = clock.instant();
         MediaCacheSettings.Values s = settings.current();
         List<String> errors = new ArrayList<>();
@@ -107,6 +114,8 @@ public class MediaCacheService {
         List<CacheTarget> targets = assets.pending(accountId, s.last(), now.minus(STORY_WINDOW), props.maxAttempts(),
                 props.batch(), storiesOnly);
         int cached = 0;
+        int done = 0;
+        progress.accept(0, targets.size());
         for (CacheTarget t : targets) {
             if (assets.totalBytes() >= props.maxBytes()) {
                 errors.add("media cache full (" + props.maxGb() + " GB, pagelens.media-cache.max-gb): downloads paused");
@@ -134,6 +143,7 @@ public class MediaCacheService {
                 fail(t, e.getClass().getSimpleName() + ": " + e.getMessage(), errors, now);
             } finally {
                 busy.remove(t.id());
+                progress.accept(++done, targets.size());
             }
         }
         return new Outcome(cached, errors, warnings);

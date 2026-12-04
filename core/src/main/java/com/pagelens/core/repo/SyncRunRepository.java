@@ -19,7 +19,8 @@ public class SyncRunRepository {
 
     public record SyncRun(long id, Long accountId, String accountUsername, String jobType, String triggeredBy,
                           String correlationId, Instant startedAt, Instant finishedAt, String status,
-                          int itemsFetched, String errorMessage) {
+                          int itemsFetched, String errorMessage,
+                          String progressPhase, Integer progressDone, Integer progressTotal) {
     }
 
     private final JdbcClient jdbc;
@@ -54,6 +55,15 @@ public class SyncRunRepository {
                         """)
                 .param("status", status.name()).param("items", items).param("error", error).param("id", runId)
                 .update();
+    }
+
+    /** Live progress of a running sync: phase plus done/total (total null when unknown). */
+    public void progress(long runId, String phase, Integer done, Integer total) {
+        jdbc.sql("""
+                        UPDATE sync_run SET progress_phase = :phase, progress_done = :done, progress_total = :total
+                        WHERE id = :id AND status = 'RUNNING'
+                        """)
+                .param("phase", phase).param("done", done).param("total", total).param("id", runId).update();
     }
 
     /** Marks RUNNING rows older than {@code staleBefore} as FAILED (process died mid-run). */
@@ -108,6 +118,12 @@ public class SyncRunRepository {
         return new SyncRun(rs.getLong("id"), lng(rs, "account_id"), rs.getString("username"), rs.getString("job_type"),
                 rs.getString("triggered_by"), rs.getString("correlation_id"), instant(rs, "started_at"),
                 instant(rs, "finished_at"), rs.getString("status"), rs.getInt("items_fetched"),
-                rs.getString("error_message"));
+                rs.getString("error_message"), rs.getString("progress_phase"), integer(rs, "progress_done"),
+                integer(rs, "progress_total"));
+    }
+
+    private static Integer integer(ResultSet rs, String col) throws SQLException {
+        int v = rs.getInt(col);
+        return rs.wasNull() ? null : v;
     }
 }

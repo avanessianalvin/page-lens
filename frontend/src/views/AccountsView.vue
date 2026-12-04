@@ -5,6 +5,7 @@ import Button from 'primevue/button'
 import Dialog from 'primevue/dialog'
 import InputText from 'primevue/inputtext'
 import Message from 'primevue/message'
+import ProgressBar from 'primevue/progressbar'
 import Select from 'primevue/select'
 import Tag from 'primevue/tag'
 import Textarea from 'primevue/textarea'
@@ -67,6 +68,46 @@ function latestRun(accountId?: number) {
   return runs.value.find((r) => r.accountId === accountId)
 }
 
+/** Accounts whose Sync was just clicked, until the RUNNING row shows up in the runs list. */
+const starting = ref(new Set<number>())
+
+function runningRun(accountId?: number) {
+  return runs.value.find((r) => r.accountId === accountId && r.status === 'RUNNING')
+}
+
+function isSyncing(accountId?: number) {
+  return accountId != null && (starting.value.has(accountId) || runningRun(accountId) != null)
+}
+
+const PHASES: Record<string, string> = {
+  media: 'Fetching the post list',
+  insights: 'Updating posts',
+  comments: 'Updating comments',
+  daily: 'Daily account metrics',
+  audience: 'Audience',
+  'media-cache': 'Caching media',
+  stories: 'Updating stories',
+}
+
+/** Progress of a running sync: label, percent (null = indeterminate) and "15/101". */
+function progressOf(accountId?: number) {
+  const r = runningRun(accountId)
+  if (!r) return null
+  const label = r.progressPhase ? (PHASES[r.progressPhase] ?? r.progressPhase) : 'Starting'
+  const total = r.progressTotal
+  const done = r.progressDone ?? 0
+  if (total == null) return { label, percent: null, count: '' }
+  if (total === 0) return { label, percent: 100, count: '0/0' }
+  return { label, percent: Math.min(100, Math.round((100 * done) / total)), count: `${done}/${total}` }
+}
+
+async function loadRuns() {
+  runs.value = await call(api.GET('/api/sync-runs', { params: { query: { limit: 20 } } }))
+  for (const id of [...starting.value]) {
+    if (runningRun(id) || latestRun(id)?.status !== 'RUNNING') starting.value.delete(id)
+  }
+}
+
 async function connect(loginType: LoginType) {
   busy.value = true
   try {
@@ -109,16 +150,19 @@ async function syncAll() {
     detail: res.skipped?.length ? `${res.skipped.length} already syncing` : undefined,
     life: 4000,
   })
-  runs.value = await call(api.GET('/api/sync-runs', { params: { query: { limit: 20 } } }))
+  await loadRuns()
 }
 
 async function syncNow(id: number, quiet = false) {
+  starting.value.add(id)
   try {
     await call(api.POST('/api/accounts/{id}/sync', { params: { path: { id } } }))
     if (!quiet) toast.add({ severity: 'info', summary: 'Sync started', life: 3000 })
-    runs.value = await call(api.GET('/api/sync-runs', { params: { query: { limit: 20 } } }))
+    await loadRuns()
   } catch (e) {
     toast.add({ severity: 'warn', summary: 'Sync not started', detail: String(e), life: 5000 })
+  } finally {
+    starting.value.delete(id)
   }
 }
 
@@ -212,10 +256,12 @@ onMounted(async () => {
   }
   if (route.query.connected || route.query.error) router.replace({ query: {} })
   await load()
-  // Refresh while a sync is running.
+  // While a sync runs: refresh its progress every 2 s; reload everything once it finishes.
   poll = window.setInterval(async () => {
-    if (runs.value.some((r) => r.status === 'RUNNING')) await load()
-  }, 4000)
+    if (!runs.value.some((r) => r.status === 'RUNNING')) return
+    await loadRuns().catch(() => {})
+    if (!runs.value.some((r) => r.status === 'RUNNING')) await load()
+  }, 2000)
 })
 onUnmounted(() => window.clearInterval(poll))
 </script>
@@ -236,7 +282,7 @@ onUnmounted(() => window.clearInterval(poll))
       <Button label="Import CSV" icon="pi pi-upload" severity="secondary" outlined @click="importDialog = true; importReport = null" />
       <span class="pl-spacer-flex" />
       <Button v-if="store.items.length > 1" label="Sync all" icon="pi pi-refresh" severity="secondary" outlined
-        @click="syncAll" />
+        :loading="store.items.every((i) => isSyncing(i.account?.id))" @click="syncAll" />
     </div>
     <Message v-if="options && !options.instagramLogin && !options.facebookLogin" severity="warn" :closable="false">
       No Meta app is configured yet. Add META_INSTAGRAM_APP_ID / META_INSTAGRAM_APP_SECRET (or META_APP_ID /
@@ -289,13 +335,26 @@ onUnmounted(() => window.clearInterval(poll))
         </Message>
       </div>
       <div class="pl-account-actions">
-        <Button label="Sync now" icon="pi pi-refresh" size="small" :disabled="item.account?.status !== 'ACTIVE' || item.account?.loginType === 'IMPORT'"
+        <Button :label="isSyncing(item.account?.id) ? 'Syncing…' : 'Sync now'" icon="pi pi-refresh" size="small"
+          :loading="isSyncing(item.account?.id)"
+          :disabled="isSyncing(item.account?.id) || item.account?.status !== 'ACTIVE' || item.account?.loginType === 'IMPORT'"
           :title="item.account?.loginType === 'IMPORT' ? 'Imported accounts are updated by importing a new CSV' : ''"
           @click="syncNow(item.account!.id!)" />
         <Button label="Posts" icon="pi pi-images" size="small" severity="secondary" outlined
           @click="store.select(item.account!.id!); router.push('/posts')" />
         <Button label="Disconnect" icon="pi pi-trash" size="small" severity="danger" text
           @click="disconnect(item.account!)" />
+      </div>
+      <div v-if="progressOf(item.account?.id)" class="pl-sync-progress">
+        <div class="pl-sync-progress-text">
+          <span>{{ progressOf(item.account?.id)!.label }}…</span>
+          <span v-if="progressOf(item.account?.id)!.percent != null" class="pl-num">
+            {{ progressOf(item.account?.id)!.percent }}% ({{ progressOf(item.account?.id)!.count }})
+          </span>
+        </div>
+        <ProgressBar v-if="progressOf(item.account?.id)!.percent != null" :value="progressOf(item.account?.id)!.percent!"
+          :show-value="false" />
+        <ProgressBar v-else mode="indeterminate" />
       </div>
     </section>
 
@@ -361,6 +420,7 @@ onUnmounted(() => window.clearInterval(poll))
 }
 .pl-account {
   display: flex;
+  flex-wrap: wrap;
   gap: 1rem;
   align-items: flex-start;
   margin-bottom: 1rem;
@@ -382,6 +442,21 @@ onUnmounted(() => window.clearInterval(poll))
   gap: 0.6rem;
   align-items: center;
   flex-wrap: wrap;
+}
+.pl-sync-progress {
+  flex-basis: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  font-size: 0.85rem;
+}
+.pl-sync-progress-text {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.pl-sync-progress :deep(.p-progressbar) {
+  height: 0.5rem;
 }
 .pl-account-actions {
   display: flex;
