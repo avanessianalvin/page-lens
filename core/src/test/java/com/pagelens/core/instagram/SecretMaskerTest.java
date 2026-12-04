@@ -51,4 +51,15 @@ class SecretMaskerTest {
         assertThat(ApiUsage.parse(json, null, app, now).orElseThrow().percent()).isEqualTo(80);
         assertThat(ApiUsage.parse(json, null, null, now)).isEmpty();
     }
+
+    @Test
+    void breaksAStoredHeaderIntoItsThreePercentages() {
+        JsonMapper json = JsonMapper.builder().build();
+        String buc = "{\"1\":[{\"call_count\":7,\"total_cputime\":12,\"total_time\":3},{\"call_count\":9}]}";
+        assertThat(ApiUsage.breakdown(json, buc)).isEqualTo(new ApiUsage.Breakdown(9, 12, 3));
+        assertThat(ApiUsage.breakdown(json, "{\"call_count\":5,\"total_time\":80,\"total_cputime\":3}"))
+                .isEqualTo(new ApiUsage.Breakdown(5, 3, 80));
+        assertThat(ApiUsage.breakdown(json, "not json")).isEqualTo(new ApiUsage.Breakdown(0, 0, 0));
+        assertThat(ApiUsage.breakdown(json, null)).isEqualTo(new ApiUsage.Breakdown(0, 0, 0));
+    }
 }

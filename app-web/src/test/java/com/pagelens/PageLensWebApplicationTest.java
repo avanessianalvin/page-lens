@@ -229,6 +229,18 @@ class PageLensWebApplicationTest {
                 .bodyJson().extractingPath("$.total").isEqualTo(1);
         assertThat(mvc.get().uri("/api/accounts/" + id + "/posts?sort=bogus").with(OWNER)).hasStatus(400);
 
+        // Usage bar: the newest recorded usage header, split into its three percentages.
+        jdbc.sql("""
+                INSERT INTO api_call_log (account_id, http_method, endpoint, http_status, usage_percent, rate_usage_header)
+                VALUES (:acc, 'GET', 'graph.instagram.com/v27.0/me', 200, 12,
+                        '{"1":[{"type":"instagram","call_count":7,"total_cputime":12,"total_time":3}]}')
+                """).param("acc", id).update();
+        var usage = mvc.get().uri("/api/usage").with(OWNER).exchange();
+        assertThat(usage).hasStatusOk().bodyJson().extractingPath("$[0].usagePercent").isEqualTo(12);
+        assertThat(usage).bodyJson().extractingPath("$[0].callCount").isEqualTo(7);
+        assertThat(usage).bodyJson().extractingPath("$[0].cpuTime").isEqualTo(12);
+        assertThat(usage).bodyJson().extractingPath("$[0].stopAt").isEqualTo(95);
+
         long reelId = jdbc.sql("SELECT id FROM media WHERE ig_media_id = '18000000000000003'").query(Long.class).single();
         assertThat(mvc.get().uri("/api/posts/" + reelId).with(OWNER)).hasStatusOk().bodyJson()
                 .extractingPath("$.history.length()").isEqualTo(1);

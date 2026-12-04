@@ -43,6 +43,44 @@ public record ApiUsage(int percent, Instant regainAt, String rawHeader) {
         }
     }
 
+    /**
+     * The three usage figures of a recorded header, each the highest across its entries: call_count (percentage of
+     * allowed calls), total_cputime and total_time (percentages of the processing budget). Meta: throttling may
+     * begin when any reaches 100. API_NOTES "Verified 2026-12-04: usage headers".
+     */
+    public record Breakdown(int callCount, int cpuTime, int totalTime) {
+    }
+
+    /** Parses a stored X-Business-Use-Case-Usage or X-App-Usage value; zeros if it can't be read. */
+    public static Breakdown breakdown(JsonMapper json, String raw) {
+        int[] v = {0, 0, 0};
+        if (raw == null || raw.isBlank()) {
+            return new Breakdown(0, 0, 0);
+        }
+        try {
+            JsonNode root = json.readTree(raw);
+            if (root.has("call_count") || root.has("total_time") || root.has("total_cputime")) {
+                addTo(v, root); // X-App-Usage: one flat object
+            } else {
+                for (var entry : root.properties()) {
+                    JsonNode list = entry.getValue();
+                    for (int i = 0; i < list.size(); i++) {
+                        addTo(v, list.get(i));
+                    }
+                }
+            }
+        } catch (RuntimeException e) {
+            return new Breakdown(0, 0, 0);
+        }
+        return new Breakdown(v[0], v[1], v[2]);
+    }
+
+    private static void addTo(int[] v, JsonNode e) {
+        v[0] = Math.max(v[0], e.path("call_count").asInt(0));
+        v[1] = Math.max(v[1], e.path("total_cputime").asInt(0));
+        v[2] = Math.max(v[2], e.path("total_time").asInt(0));
+    }
+
     private static void accumulate(JsonNode entry, int[] max, long[] regainMinutes) {
         for (String field : new String[] {"call_count", "total_time", "total_cputime"}) {
             max[0] = Math.max(max[0], entry.path(field).asInt(0));

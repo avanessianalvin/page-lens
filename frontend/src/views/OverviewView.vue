@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import Message from 'primevue/message'
 import Select from 'primevue/select'
@@ -8,6 +8,8 @@ import { api, call, type Schemas } from '@/api/client'
 import AccountPicker from '@/components/AccountPicker.vue'
 import AlertList from '@/components/AlertList.vue'
 import { useAlertsStore } from '@/stores/alerts'
+import { useUsageStore } from '@/stores/usage'
+import UsageBar from '@/components/UsageBar.vue'
 import LineChart from '@/components/charts/LineChart.vue'
 import { useAccountsStore } from '@/stores/accounts'
 import { formatDate, formatDateTime, formatDelta, formatNumber, formatRate, pctChange, relativeDays } from '@/format'
@@ -61,7 +63,13 @@ function caption(p: Schemas['PostStat']) {
 }
 
 watch([() => store.selectedId, days], load)
+const usage = useUsageStore()
+let usagePoll: number | undefined
+onUnmounted(() => window.clearInterval(usagePoll))
+
 onMounted(async () => {
+  void usage.load()
+  usagePoll = window.setInterval(() => void usage.load(), 30_000)
   if (store.items.length === 0) await store.load()
   load()
 })
@@ -111,6 +119,12 @@ onMounted(async () => {
             <Tag v-if="overview.lastRun" :value="overview.lastRun.status" :severity="overview.lastRun.status === 'SUCCEEDED' ? 'success' : overview.lastRun.status === 'FAILED' ? 'danger' : 'warn'" />
             <Tag v-if="overview.token?.expiringSoon" value="token expiring" severity="warn" class="pl-ml" />
           </div>
+        </div>
+        <div v-if="overview.account?.loginType !== 'WINDSOR' && overview.account?.loginType !== 'IMPORT'"
+          class="pl-card pl-stat">
+          <div class="label">Meta API usage</div>
+          <UsageBar :usage="usage.forAccount(store.selectedId)" />
+          <div class="pl-muted">Hover for details</div>
         </div>
       </section>
       <p class="pl-muted pl-note">Reach adds up daily reach, so people reached on several days are counted more than once.</p>

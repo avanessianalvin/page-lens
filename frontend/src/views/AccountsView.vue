@@ -14,6 +14,8 @@ import { useToast } from 'primevue/usetoast'
 import { api, call, xsrfToken, type Schemas } from '@/api/client'
 import { useAccountsStore } from '@/stores/accounts'
 import { useAlertsStore } from '@/stores/alerts'
+import { useUsageStore } from '@/stores/usage'
+import UsageBar from '@/components/UsageBar.vue'
 import { formatDateTime, formatNumber, relativeDays } from '@/format'
 
 type LoginType = 'INSTAGRAM_LOGIN' | 'FACEBOOK_LOGIN'
@@ -53,8 +55,11 @@ const loginTypes = [
   { label: 'Facebook Login (account linked to a Page)', value: 'FACEBOOK_LOGIN' },
 ]
 
+const usage = useUsageStore()
+
 async function load() {
   try {
+    void usage.load()
     await store.load()
     runs.value = await call(api.GET('/api/sync-runs', { params: { query: { limit: 20 } } }))
   } catch (e) {
@@ -273,6 +278,7 @@ onMounted(async () => {
   poll = window.setInterval(async () => {
     if (!runs.value.some((r) => r.status === 'RUNNING')) return
     await loadRuns().catch(() => {})
+    void usage.load()
     if (!runs.value.some((r) => r.status === 'RUNNING')) await load()
   }, 2000)
 })
@@ -330,6 +336,10 @@ onUnmounted(() => window.clearInterval(poll))
             <span v-if="!isDirect(item.account)" class="pl-muted">Not needed</span>
             <Tag v-else :severity="tokenSeverity(item.token)"
               :value="item.token?.daysLeft != null ? `${item.token.status} · ${item.token.daysLeft} d left` : (item.token?.status ?? 'MISSING')" />
+          </div>
+          <div v-if="isDirect(item.account)" class="pl-stat">
+            <div class="label">Meta API usage</div>
+            <UsageBar :usage="usage.forAccount(item.account?.id)" />
           </div>
           <div class="pl-stat">
             <div class="label">Last sync</div>

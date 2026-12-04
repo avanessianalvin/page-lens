@@ -324,6 +324,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["usage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sync-runs": {
         parameters: {
             query?: never;
@@ -1067,6 +1083,27 @@ export interface components {
         WriteStatus: {
             writeActionsEnabled?: boolean;
             howToEnable?: string;
+        };
+        AccountUsage: {
+            /** Format: int64 */
+            accountId?: number;
+            username?: string;
+            /** Format: int32 */
+            usagePercent?: number;
+            /** Format: int32 */
+            callCount?: number;
+            /** Format: int32 */
+            cpuTime?: number;
+            /** Format: int32 */
+            totalTime?: number;
+            /** Format: date-time */
+            observedAt?: string;
+            /** Format: date-time */
+            blockedUntil?: string;
+            /** Format: int32 */
+            slowDownAt?: number;
+            /** Format: int32 */
+            stopAt?: number;
         };
         SyncRun: {
             /** Format: int64 */
@@ -2139,6 +2176,26 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["WriteStatus"];
+                };
+            };
+        };
+    };
+    usage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AccountUsage"][];
                 };
             };
         };

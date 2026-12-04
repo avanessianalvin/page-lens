@@ -34,6 +34,22 @@ public class ApiCallLogRepository implements ApiCallRecorder {
 
     private final JdbcClient jdbc;
 
+    /** The newest usage header recorded for an account since a time, with when it was recorded. */
+    public record UsageReading(int percent, String header, Instant at, Instant regainAt) {
+    }
+
+    public Optional<UsageReading> latestReading(long accountId, Instant since) {
+        return jdbc.sql("""
+                        SELECT usage_percent, rate_usage_header, created_at, regain_access_at FROM api_call_log
+                        WHERE account_id = :acc AND created_at > :since AND usage_percent IS NOT NULL
+                        ORDER BY created_at DESC, id DESC LIMIT 1
+                        """)
+                .param("acc", accountId).param("since", ts(since))
+                .query((rs, n) -> new UsageReading(rs.getInt("usage_percent"), rs.getString("rate_usage_header"),
+                        instant(rs, "created_at"), instant(rs, "regain_access_at")))
+                .optional();
+    }
+
     public ApiCallLogRepository(JdbcClient jdbc) {
         this.jdbc = jdbc;
     }

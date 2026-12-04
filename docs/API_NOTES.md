@@ -255,6 +255,17 @@ Sources: [Media insights reference](https://developers.facebook.com/docs/instagr
 
 - The per-post Refresh reads `GET /{ig-media-id}?fields=id,caption,media_type,media_product_type,permalink,thumbnail_url,media_url,timestamp,like_count,comments_count,shortcode`: the IG Media node with the same fields as the `/{ig-user-id}/media` edge (IG Media reference, read 2026-12-03 for the media cache). It retries with the minimal field set if Meta rejects a field. Both login types. Then the usual `/{ig-media-id}/insights` and `/{ig-media-id}/comments` calls.
 
+## Verified 2026-12-04: usage headers and comment limits
+
+Sources: [Rate limiting](https://developers.facebook.com/docs/graph-api/overview/rate-limiting/) (Instagram section, anchor `#instagram-platform`) and the [IG Media comments reference](https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-media/comments.md), read 2026-12-04.
+
+- Instagram Platform calls (except messaging) count against the app's call count: "Calls within 24 hours = 4800 * Number of Impressions" (impressions of the account's content in the last 24 h). The general text says BUC limits apply to the Instagram Platform; the docs don't split Facebook Login and Instagram Login here.
+- `X-Business-Use-Case-Usage` entries (`type: instagram`): `call_count` = percentage of allowed calls (the field text says "rolling one hour window", the Instagram section says 24 h), `total_cputime` and `total_time` = percentages of the processing budget, `estimated_time_to_regain_access` in minutes. "When total_cputime reaches 100, calls may begin to be throttled" (same for total_time). No recommended slow-down threshold; failed calls still count.
+- Live: the 342-post insights refresh of  (system user token) peaked at 6 % (`call_count` 3, `total_cputime` 6).
+- **PageLens:** `GET /api/usage` returns the newest recorded header per account (last 24 h), split into the three percentages; the UI shows the highest as a bar (Overview, Accounts) with the slow-down (75 %) and stop (95 %) thresholds. A reading older than an hour is labelled "earlier".
+- Comments edge: "Returns a maximum of 50 comments per query", newest first, top-level only (replies via the `replies` field), "Comments cannot be filtered by timestamp". **No time window**: the 14 days are PageLens's own `pagelens.sync.comment-days`.
+- Live: comments of a biayna post were read with the system user token (per-post refresh, 2026-12-04), so the token's scopes cover comments.
+
 ## Still to verify (needs a live account)
 
 - [ ] **Windsor:** each field group (profile, daily, daily totals, media, comments, stories, audience) works with a real key; `date` on daily rows is the metric day; the API works on the free plan.

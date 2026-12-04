@@ -1,6 +1,7 @@
 package com.pagelens.core.repo;
 
 import static com.pagelens.core.repo.Db.instant;
+import static com.pagelens.core.repo.Db.integer;
 import static com.pagelens.core.repo.Db.lng;
 import static com.pagelens.core.repo.Db.ts;
 
@@ -120,10 +121,5 @@ public class SyncRunRepository {
                 instant(rs, "finished_at"), rs.getString("status"), rs.getInt("items_fetched"),
                 rs.getString("error_message"), rs.getString("progress_phase"), integer(rs, "progress_done"),
                 integer(rs, "progress_total"));
-    }
-
-    private static Integer integer(ResultSet rs, String col) throws SQLException {
-        int v = rs.getInt(col);
-        return rs.wasNull() ? null : v;
     }
 }
