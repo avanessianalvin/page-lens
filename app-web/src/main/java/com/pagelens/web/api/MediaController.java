@@ -1,5 +1,7 @@
 package com.pagelens.web.api;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
@@ -22,6 +24,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 import com.pagelens.core.media.MediaCacheActions;
 import com.pagelens.core.media.MediaCacheService;
@@ -117,6 +120,19 @@ public class MediaController {
     public PostMedia keepVideo(@PathVariable long id) {
         media.findPost(id).orElseThrow(() -> new NotFoundException("Post " + id));
         actions.keepVideo(id, Actor.UI);
+        return postMedia(id);
+    }
+
+    /**
+     * Attaches the owner's own copy of a video post (MP4/MOV, up to 2 GB): for videos Meta withholds, or the original
+     * file. It becomes the kept video and the post's frames are taken from it. No Instagram call.
+     */
+    @PostMapping(value = "/posts/{id}/media/video/attach", consumes = "multipart/form-data")
+    public PostMedia attachVideo(@PathVariable long id, @RequestParam("file") MultipartFile file) throws IOException {
+        media.findPost(id).orElseThrow(() -> new NotFoundException("Post " + id));
+        try (InputStream in = file.getInputStream()) {
+            actions.attachVideo(id, in, Actor.UI);
+        }
         return postMedia(id);
     }
 

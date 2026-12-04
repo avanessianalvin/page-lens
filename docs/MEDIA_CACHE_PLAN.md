@@ -119,7 +119,7 @@ Rough size: comparable to a small phase (2–3 sessions).
 
 1. **ffmpeg:** installed as a standalone exe at `C:\ROOT\ffmpeg\bin`, because winget isn't available on this machine. PageLens calls it as an external program; PATH wasn't changed.
 2. **Disk cap:** 5 GB.
-3. **Original videos:** not kept, frames only. Changed 2026-12-04: the owner can keep a post's original video by hand (Posts page), stored in the cache next to its frames and counted toward the cap. Syncs still keep frames only.
+3. **Original videos:** not kept, frames only. Changed 2026-12-04: the owner can keep a post's original video by hand (Posts page), stored in the cache next to its frames and counted toward the cap. Syncs still keep frames only. Also 2026-12-04: the owner can attach their own copy of a video post (one Meta withholds, or the original file); it is kept and its frames are taken from it.
 4. **Frames:** one per scene change instead of a fixed count. The threshold, minimum gap and maximum frames are settings.
 5. **Scope:** the latest X posts per account, as a setting (default 50).
 

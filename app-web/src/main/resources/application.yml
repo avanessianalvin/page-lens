@@ -7,9 +7,10 @@ spring:
 
   servlet:
     multipart:
-      # Local video uploads for publishing (Instagram's Reel limit is 300 MB).
-      max-file-size: 300MB
-      max-request-size: 301MB
+      # Video uploads: publishing (UploadStore enforces Instagram's 300 MB Reel limit itself) and videos attached to
+      # posts in the media cache (Posts page: Attach video), which can be larger originals.
+      max-file-size: 2GB
+      max-request-size: 2050MB
 
 server:
   # Dashboard is local-only by owner decision. Do not change without revisiting security (plan section 5).

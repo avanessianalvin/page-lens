@@ -313,6 +313,52 @@ class MediaCacheServiceTest {
                 .single()).isGreaterThanOrEqualTo(5);
     }
 
+    @Test
+    void attachedVideoGivesAWithheldPostItsFramesAndSurvivesARecache() throws Exception {
+        fake.onBytes("/cdn/cover.jpg", "image/jpeg", TestMedia.image(720, 1280, Color.BLUE, "jpg"));
+        long withheld = post("m-att", "VIDEO", 3);
+        long photo = post("m-att-photo", "IMAGE", 2);
+        links("m-att", "{\"id\":\"m-att\",\"media_type\":\"VIDEO\",\"thumbnail_url\":\"" + cdn("cover.jpg") + "\"}");
+        assertThat(actions.cache(withheld, Actor.UI)).isEqualTo(MediaAssetRepository.CacheStatus.PARTIAL);
+
+        if (!frames.available()) {
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> actions.attachVideo(withheld,
+                    new java.io.ByteArrayInputStream(new byte[] {1}), Actor.UI)).hasMessageContaining("ffmpeg is needed");
+            return;
+        }
+        byte[] mp4 = TestMedia.videoWithCuts(frames.ffmpeg().orElseThrow(), Path.of("target/test-media-gen"));
+
+        // Not a video, an empty file, or an image post: refused, nothing stored.
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> actions.attachVideo(withheld,
+                new java.io.ByteArrayInputStream("not a video".getBytes()), Actor.UI)).hasMessageContaining("isn't a video");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> actions.attachVideo(withheld,
+                new java.io.ByteArrayInputStream(new byte[0]), Actor.UI)).hasMessageContaining("empty");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> actions.attachVideo(photo,
+                new java.io.ByteArrayInputStream(mp4), Actor.UI)).hasMessageContaining("Only video posts");
+        assertThat(assets.video(withheld)).isEmpty();
+
+        // Attach: kept video plus frames from it; the cover stays and the post counts as cached.
+        Asset video = actions.attachVideo(withheld, new java.io.ByteArrayInputStream(mp4), Actor.UI);
+        assertThat(video.bytes()).isEqualTo(mp4.length);
+        assertThat(video.durationMs()).isBetween(5000L, 7000L);
+        assertThat(cache.location(video)).isEqualTo(cache.root().resolve(accountId + "/m-att/video.mp4")).isRegularFile();
+        assertThat(assets.forMedia(withheld)).extracting(Asset::kind)
+                .containsExactly(Kind.COVER, Kind.FRAME, Kind.FRAME, Kind.FRAME);
+        assertThat(status(withheld)).isEqualTo("CACHED");
+        assertThat(assets.postCache(withheld).error()).isNull();
+
+        // Re-cache: Meta still withholds the video, so the frames come from the attached copy.
+        assertThat(actions.cache(withheld, Actor.UI)).isEqualTo(MediaAssetRepository.CacheStatus.CACHED);
+        assertThat(assets.forMedia(withheld)).filteredOn(a -> a.kind() == Kind.FRAME).extracting(Asset::positionMs)
+                .containsExactly(0L, 2000L, 4000L);
+        assertThat(assets.video(withheld)).isPresent();
+        try (var walk = Files.walk(cache.root())) {
+            assertThat(walk.map(Path::toString)).noneMatch(s -> s.endsWith(".upload") || s.contains(".frames"));
+        }
+        assertThat(jdbc.sql("SELECT count(*) FROM audit_log WHERE action = 'media-cache.attach-video' AND outcome = 'ok'")
+                .query(Long.class).single()).isEqualTo(1);
+    }
+
     // ------------------------------------------------------------------------------------------ helpers
 
     private long post(String igId, String type, int daysAgo) {

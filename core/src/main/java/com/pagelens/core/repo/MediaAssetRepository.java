@@ -53,6 +53,17 @@ public class MediaAssetRepository {
     /** Replaces the image rows of a post (the files are replaced by the caller). A kept VIDEO row stays. */
     public void replaceAll(long mediaId, List<NewAsset> assets, Instant at) {
         jdbc.sql("DELETE FROM media_asset WHERE media_id = :m AND kind <> 'VIDEO'").param("m", mediaId).update();
+        insert(mediaId, assets, at);
+    }
+
+    /** Replaces only the frame rows of a single (non-carousel) post; its cover and video rows stay. */
+    public void replaceFrames(long mediaId, List<NewAsset> frames, Instant at) {
+        jdbc.sql("DELETE FROM media_asset WHERE media_id = :m AND kind = 'FRAME' AND item_index IS NULL")
+                .param("m", mediaId).update();
+        insert(mediaId, frames, at);
+    }
+
+    private void insert(long mediaId, List<NewAsset> assets, Instant at) {
         for (NewAsset a : assets) {
             jdbc.sql("""
                             INSERT INTO media_asset (media_id, kind, item_index, frame_index, position_ms, path, width,

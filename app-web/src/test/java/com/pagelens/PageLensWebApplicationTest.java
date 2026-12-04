@@ -358,6 +358,11 @@ class PageLensWebApplicationTest {
         // Manual actions: the cache is disabled in tests, so Cache and Download video are refused readably.
         assertThat(mvc.post().uri("/api/posts/" + reelId + "/media/cache").with(OWNER).with(csrf()))
                 .hasStatus(422).bodyJson().extractingPath("$.detail").asString().contains("disabled");
+        var upload = new org.springframework.mock.web.MockMultipartFile("file", "mine.mp4", "video/mp4", new byte[16]);
+        assertThat(mvc.post().uri("/api/posts/" + reelId + "/media/video/attach").multipart().file(upload)
+                .with(OWNER).with(csrf())).hasStatus(422).bodyJson().extractingPath("$.detail").asString().contains("disabled");
+        assertThat(mvc.post().uri("/api/posts/999999/media/video/attach").multipart().file(upload)
+                .with(OWNER).with(csrf())).hasStatus(404);
         assertThat(mvc.delete().uri("/api/posts/" + reelId + "/media/video").with(OWNER).with(csrf())).hasStatusOk()
                 .bodyJson().extractingPath("$.video").isNull();
         assertThat(mvc.delete().uri("/api/posts/" + reelId + "/media").with(OWNER).with(csrf())).hasStatusOk()

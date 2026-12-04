@@ -34,7 +34,7 @@ public class ApiExceptionHandler {
 
     @ExceptionHandler(org.springframework.web.multipart.MaxUploadSizeExceededException.class)
     ProblemDetail tooLarge(org.springframework.web.multipart.MaxUploadSizeExceededException e) {
-        return problem(HttpStatus.CONTENT_TOO_LARGE, "The file is over Instagram's 300 MB video limit");
+        return problem(HttpStatus.CONTENT_TOO_LARGE, "The file is over the 2 GB upload limit");
     }
 
     @ExceptionHandler(SyncService.AlreadyRunningException.class)

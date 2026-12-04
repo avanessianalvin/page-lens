@@ -1,4 +1,4 @@
-import { api, call, type Schemas } from '@/api/client'
+import { api, call, xsrfToken, type Schemas } from '@/api/client'
 
 /**
  * Media cache state of a post, as badges, plus the owner's manual actions (Posts page and Post detail).
@@ -50,7 +50,7 @@ export function statusBadge(c: Schemas['CacheSummary'] | undefined | null, last:
       return { label: 'Cached', severity: 'success', icon: 'pi pi-check', tooltip: 'Everything PageLens takes for this post is stored locally.' }
     case 'PARTIAL':
       return isWithheld(c)
-        ? { label: 'Video withheld', severity: 'warn', icon: 'pi pi-ban', tooltip: 'Meta withholds this video (usually copyrighted audio), so only the cover is available. Frames and the original video can’t be downloaded.' }
+        ? { label: 'Video withheld', severity: 'warn', icon: 'pi pi-ban', tooltip: 'Meta withholds this video (usually copyrighted audio), so only the cover is available. PageLens can’t download the video: download it yourself and attach it (upload icon) to get its frames.' }
         : { label: 'Partial', severity: 'warn', icon: 'pi pi-exclamation-triangle', tooltip: err || 'Something is missing.' }
     case 'FAILED':
       return { label: 'Failed', severity: 'danger', icon: 'pi pi-times', tooltip: err || 'The last attempt failed.' }
@@ -86,6 +86,21 @@ export const clearPost = (id: number) =>
   call(api.DELETE('/api/posts/{id}/media', { params: { path: { id } } }))
 export const deleteVideo = (id: number) =>
   call(api.DELETE('/api/posts/{id}/media/video', { params: { path: { id } } }))
+
+/**
+ * Attaches the owner's own copy of a video post (MP4/MOV, up to 2 GB): for videos Meta withholds, or the original
+ * file. The server keeps it as the post's video and takes the frames from it. Multipart, so plain fetch.
+ */
+export async function attachVideo(id: number, file: File): Promise<Schemas['PostMedia']> {
+  const form = new FormData()
+  form.append('file', file)
+  const res = await fetch(`/api/posts/${id}/media/video/attach`, {
+    method: 'POST', credentials: 'same-origin', headers: { 'X-XSRF-TOKEN': xsrfToken() ?? '' }, body: form,
+  })
+  const json = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(json.detail ?? `Upload failed (${res.status})`)
+  return json as Schemas['PostMedia']
+}
 
 /** Copies text to the clipboard; resolves false if the browser refuses. */
 export async function copyText(text: string): Promise<boolean> {

@@ -6,10 +6,11 @@ import { useConfirm } from 'primevue/useconfirm'
 import { useToast } from 'primevue/usetoast'
 import { refreshPost } from '@/postActions'
 import type { Schemas } from '@/api/client'
-import { cachePost, clearPost, contentBadges, isWithheld, keepVideo, statusBadge } from '@/mediaCache'
+import { attachVideo, cachePost, clearPost, contentBadges, isWithheld, keepVideo, statusBadge } from '@/mediaCache'
 
 /**
- * A post's media cache state as badges, plus small icon buttons: Cache / Re-cache, Keep original video, Delete
+ * A post's media cache state as badges, plus small icon buttons: Cache / Re-cache, Keep original video, Attach your
+ * own copy of a video (for videos Meta withholds, or the original file), Delete
  * cache. Used in each Posts row; clicks don't open the post. Emits `changed` after an action so the parent reloads.
  */
 const props = defineProps<{
@@ -27,7 +28,7 @@ const emit = defineEmits<{ changed: [] }>()
 
 const toast = useToast()
 const confirm = useConfirm()
-const busy = ref<'cache' | 'video' | 'clear' | 'refresh' | null>(null)
+const busy = ref<'cache' | 'video' | 'attach' | 'clear' | 'refresh' | null>(null)
 
 async function refresh() {
   busy.value = 'refresh'
@@ -50,7 +51,7 @@ const isVideo = computed(() => props.mediaType === 'VIDEO')
 const withheld = computed(() => isWithheld(props.cache))
 const hasVideo = computed(() => props.cache?.videoAssetId != null)
 
-async function run(kind: 'cache' | 'video' | 'clear', action: () => Promise<unknown>, done: string) {
+async function run(kind: 'cache' | 'video' | 'attach' | 'clear', action: () => Promise<unknown>, done: string) {
   busy.value = kind
   try {
     await action()
@@ -70,6 +71,22 @@ function doCache() {
 
 function doVideo() {
   run('video', () => keepVideo(props.postId), 'Original video kept')
+}
+
+/** Attach your own copy of the video: a hidden file input, opened by the upload icon. */
+const fileInput = ref<HTMLInputElement | null>(null)
+const attachTooltip = computed(() => withheld.value
+  ? 'Attach your own copy of this video (Meta withholds it): PageLens keeps it and takes its frames'
+  : hasVideo.value
+    ? 'Attach another copy (e.g. the original file): replaces the kept video and the frames'
+    : 'Attach your own copy (e.g. the original file): PageLens keeps it and takes its frames')
+
+function onFile(e: Event) {
+  const input = e.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = '' // choosing the same file again fires change again
+  if (!file) return
+  run('attach', () => attachVideo(props.postId, file), 'Video attached, frames taken')
 }
 
 function doClear() {
@@ -105,6 +122,10 @@ function doClear() {
         <Button icon="pi pi-video" text rounded size="small" :loading="busy === 'video'" :disabled="busy != null || withheld"
           aria-label="Keep original video" @click="doVideo" />
       </span>
+      <Button v-if="isVideo" v-tooltip.top="attachTooltip" icon="pi pi-upload" text rounded size="small"
+        :loading="busy === 'attach'" :disabled="busy != null" aria-label="Attach your video" @click="fileInput?.click()" />
+      <input v-if="isVideo" ref="fileInput" type="file" accept="video/mp4,video/quicktime,.mp4,.mov,.m4v" hidden
+        @change="onFile" />
       <Button v-if="stored" v-tooltip.top="'Delete this post’s cached media'" icon="pi pi-trash" text rounded
         size="small" severity="danger" :loading="busy === 'clear'" :disabled="busy != null" aria-label="Delete cache"
         @click="doClear" />

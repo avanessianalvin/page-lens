@@ -234,6 +234,89 @@ public class MediaCacheService {
         }
     }
 
+    /**
+     * Attaches the owner's own copy of a video post: one they downloaded themselves because Meta withholds it, or
+     * the original file. It becomes the post's kept video (replacing any), and the post's frames are taken from it
+     * (replacing any; the cover stays). Needs ffmpeg, which also checks that the file is a readable video. Nothing
+     * is sent to Instagram.
+     */
+    public Asset attachVideo(CacheTarget t, InputStream content) {
+        requireEnabled();
+        requireRoom();
+        if (!"VIDEO".equals(t.mediaType())) {
+            throw new IllegalArgumentException("Only video posts (Reels and videos) can have a video attached");
+        }
+        if (!frames.available()) {
+            throw new IllegalStateException("ffmpeg is needed to check the video and take its frames "
+                    + "(pagelens.media-cache.ffmpeg-dir / PAGELENS_FFMPEG_DIR)");
+        }
+        claim(t);
+        String relDir = t.accountId() + "/" + safe(t.igMediaId());
+        Path dir = inRoot(relDir);
+        Path part = dir.resolve(VIDEO_FILE + ".upload");
+        Path framesDir = inRoot(relDir + ".frames");
+        try {
+            createDirs(dir);
+            long size = Files.copy(content, part, StandardCopyOption.REPLACE_EXISTING);
+            if (size == 0) {
+                throw new IllegalArgumentException("The file is empty");
+            }
+            long current = assets.video(t.id()).map(Asset::bytes).orElse(0L);
+            if (assets.totalBytes() - current + size > props.maxBytes()) {
+                throw new IllegalStateException("not enough room: the video (" + (size / (1024 * 1024))
+                        + " MB) would exceed the media cache cap of " + props.maxGb() + " GB");
+            }
+            double seconds;
+            try {
+                seconds = frames.duration(part);
+            } catch (FrameExtractor.FfmpegException e) {
+                seconds = 0;
+            }
+            if (seconds <= 0) {
+                throw new IllegalArgumentException("This file isn't a video ffmpeg can read (MP4 or MOV expected)");
+            }
+            deleteTree(framesDir);
+            createDirs(framesDir);
+            List<FrameExtractor.Frame> extracted = frames.extract(part, framesDir, settings.current());
+            if (extracted.isEmpty()) {
+                throw new IllegalStateException("ffmpeg found no frames in this video");
+            }
+            // Swap in the new frames and the video; the cover and other images stay.
+            try (Stream<Path> old = Files.list(dir)) {
+                for (Path p : old.filter(p -> p.getFileName().toString().matches("frame-\\d+\\.jpg")).toList()) {
+                    Files.delete(p);
+                }
+            }
+            List<NewAsset> found = new ArrayList<>();
+            for (FrameExtractor.Frame f : extracted) {
+                Path target = dir.resolve(f.path().getFileName());
+                Files.move(f.path(), target, StandardCopyOption.REPLACE_EXISTING);
+                found.add(asset(MediaAssetRepository.Kind.FRAME, null, f.index(), f.positionMs(),
+                        relDir + "/" + target.getFileName(), target, ImageResizer.size(target)));
+            }
+            Path video = dir.resolve(VIDEO_FILE);
+            Files.move(part, video, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            Instant now = clock.instant();
+            assets.replaceFrames(t.id(), found, now);
+            assets.putVideo(t.id(), asset(MediaAssetRepository.Kind.VIDEO, null, null, null,
+                    relDir + "/" + VIDEO_FILE, video, null), Math.round(seconds * 1000), now);
+            assets.markResult(t.id(), CacheStatus.CACHED, null, now);
+            return assets.video(t.id()).orElseThrow();
+        } catch (IOException e) {
+            throw new IllegalStateException("could not store the video: " + e.getMessage());
+        } catch (FrameExtractor.FfmpegException e) {
+            throw new IllegalStateException("ffmpeg could not take frames from this video: " + e.getMessage());
+        } finally {
+            try {
+                Files.deleteIfExists(part);
+            } catch (IOException ignored) {
+                // overwritten next time
+            }
+            deleteTree(framesDir);
+            busy.remove(t.id());
+        }
+    }
+
     /** Deletes a post's cached files and kept video, and marks it CLEARED so syncs leave it alone. */
     public void clear(CacheTarget t) {
         claim(t);
@@ -326,10 +409,10 @@ public class MediaCacheService {
                 for (int i = 0; i < links.children().size(); i++) {
                     Path itemDir = staging.resolve("item-" + i);
                     createDirs(itemDir);
-                    cacheItem(links.children().get(i), itemDir, relDir + "/item-" + i, i, s, ffmpeg, found, missing);
+                    cacheItem(links.children().get(i), itemDir, relDir + "/item-" + i, i, s, ffmpeg, null, found, missing);
                 }
             } else {
-                cacheItem(links, staging, relDir, null, s, ffmpeg, found, missing);
+                cacheItem(links, staging, relDir, null, s, ffmpeg, finalDir.resolve(VIDEO_FILE), found, missing);
             }
         } catch (RuntimeException e) {
             deleteTree(staging);
@@ -372,7 +455,7 @@ public class MediaCacheService {
 
     /** One image or video (a post, or one carousel item). Problems are collected in {@code missing}. */
     private void cacheItem(MediaLinks item, Path dir, String relDir, Integer itemIndex, MediaCacheSettings.Values s,
-                           boolean ffmpeg, List<NewAsset> found, List<String> missing) {
+                           boolean ffmpeg, Path keptVideo, List<NewAsset> found, List<String> missing) {
         String where = itemIndex == null ? "" : "item " + itemIndex + ": ";
         boolean video = "VIDEO".equals(item.mediaType());
         if (!video) {
@@ -386,12 +469,25 @@ public class MediaCacheService {
         if (item.thumbnailUrl() != null) {
             image(item.thumbnailUrl(), dir, relDir, "cover.jpg", MediaAssetRepository.Kind.COVER, itemIndex, found, missing, where);
         }
-        if (item.mediaUrl() == null) {
+        boolean useKept = item.mediaUrl() == null && keptVideo != null && Files.isRegularFile(keptVideo);
+        if (item.mediaUrl() == null && !useKept) {
             missing.add(where + "video withheld by Meta (copyrighted audio or flagged); cover only");
             return;
         }
         if (!ffmpeg) {
             missing.add(where + "video frames skipped: ffmpeg not found");
+            return;
+        }
+        if (useKept) {
+            // Meta withholds the video, but the owner attached their own copy: take the frames from it.
+            try {
+                for (FrameExtractor.Frame f : frames.extract(keptVideo, dir, s)) {
+                    found.add(asset(MediaAssetRepository.Kind.FRAME, itemIndex, f.index(), f.positionMs(),
+                            relDir + "/" + f.path().getFileName(), f.path(), ImageResizer.size(f.path())));
+                }
+            } catch (FrameExtractor.FfmpegException e) {
+                missing.add("error: " + where + "attached video: " + e.getMessage());
+            }
             return;
         }
         Path videoFile = dir.resolve("video.tmp");

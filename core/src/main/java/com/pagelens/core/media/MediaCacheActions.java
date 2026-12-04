@@ -1,5 +1,6 @@
 package com.pagelens.core.media;
 
+import java.io.InputStream;
 import java.util.function.Function;
 
 import org.springframework.stereotype.Service;
@@ -49,6 +50,25 @@ public class MediaCacheActions {
     public Asset keepVideo(long mediaId, Actor actor) {
         return withInstagram(mediaId, actor, "media-cache.video", (ref, t) -> cache.downloadVideo(ref, t),
                 a -> (a.bytes() / (1024 * 1024)) + " MB");
+    }
+
+    /**
+     * Attaches the owner's own copy of a video post (for one Meta withholds, or the original file) and takes its
+     * frames from it. No Instagram call, so it works for any account type.
+     */
+    public Asset attachVideo(long mediaId, InputStream content, Actor actor) {
+        CacheTarget t = target(mediaId);
+        try {
+            Asset a = cache.attachVideo(t, content);
+            long frames = assets.forMedia(mediaId).stream()
+                    .filter(x -> x.kind() == MediaAssetRepository.Kind.FRAME).count();
+            audit.record(actor, "media-cache.attach-video", t.igMediaId(),
+                    (a.bytes() / (1024 * 1024)) + " MB, " + frames + " frames", false, "ok");
+            return a;
+        } catch (RuntimeException e) {
+            audit.record(actor, "media-cache.attach-video", t.igMediaId(), "error", false, "failed");
+            throw e;
+        }
     }
 
     /** Deletes the post's cached files and kept video; syncs then leave it alone until it's cached by hand. */
