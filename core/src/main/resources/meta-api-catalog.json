@@ -1,0 +1,432 @@
+{
+  "_comment": "Catalog of Meta Graph API endpoints for the dashboard's API page. status USED = PageLens calls it (logPath links it to api_call_log: method + path with numeric ids as {id} and the version removed); AVAILABLE = offered by Meta with Facebook Login (Unified Login) but not implemented. Facts from Meta's reference pages read 2026-12-04 (docs/API_NOTES.md 'Verified 2026-12-04: API catalog'); inferred=true means only Meta's index was read, so method or permissions are not confirmed.",
+  "apiVersion": "v27.0",
+  "docsBase": "https://developers.facebook.com/documentation/instagram-platform/",
+  "endpoints": [
+    {
+      "group": "Authentication", "method": "GET", "path": "/oauth/access_token", "status": "USED", "login": "FACEBOOK",
+      "host": "graph.facebook.com",
+      "summary": "Exchange the login code for a token, then for a long-lived (60-day) user token",
+      "params": [
+        {"name": "client_id", "in": "query", "required": true, "description": "Meta app id"},
+        {"name": "client_secret", "in": "query", "required": true, "description": "App secret (never logged)"},
+        {"name": "code", "in": "query", "required": false, "description": "Code from the login redirect (first exchange)"},
+        {"name": "grant_type", "in": "query", "required": false, "description": "fb_exchange_token for the long-lived exchange"},
+        {"name": "fb_exchange_token", "in": "query", "required": false, "description": "Short-lived token to exchange"}
+      ],
+      "usedBy": "Accounts → Connect (Facebook Login); pasted Graph API Explorer tokens",
+      "logPath": "/oauth/access_token", "docs": "reference/access_token.md"
+    },
+    {
+      "group": "Authentication", "method": "GET", "path": "/me/accounts", "status": "USED", "login": "FACEBOOK",
+      "host": "graph.facebook.com",
+      "summary": "List the user's Facebook Pages with their linked Instagram professional account",
+      "params": [
+        {"name": "fields", "in": "query", "required": true, "description": "id,name,instagram_business_account{id,username}"}
+      ],
+      "permissions": ["pages_show_list", "pages_read_engagement", "instagram_basic"],
+      "usedBy": "Accounts → Connect: finds the IG account behind each Page",
+      "logPath": "/me/accounts", "docs": "instagram-graph-api/reference/page.md"
+    },
+    {
+      "group": "Authentication", "method": "POST", "path": "/oauth/access_token", "status": "USED", "login": "INSTAGRAM",
+      "host": "api.instagram.com",
+      "summary": "Exchange the Instagram Login code for a short-lived token",
+      "params": [
+        {"name": "client_id", "in": "form", "required": true, "description": "Instagram app id"},
+        {"name": "client_secret", "in": "form", "required": true, "description": "Instagram app secret"},
+        {"name": "grant_type", "in": "form", "required": true, "description": "authorization_code"},
+        {"name": "redirect_uri", "in": "form", "required": true, "description": "Must match the login request"},
+        {"name": "code", "in": "form", "required": true, "description": "Code from the redirect"}
+      ],
+      "usedBy": "Accounts → Connect (Instagram Login)",
+      "logPath": "/oauth/access_token", "docs": "reference/oauth-authorize.md"
+    },
+    {
+      "group": "Authentication", "method": "GET", "path": "/access_token", "status": "USED", "login": "INSTAGRAM",
+      "host": "graph.instagram.com",
+      "summary": "Exchange a short-lived Instagram Login token for a long-lived (60-day) one",
+      "params": [
+        {"name": "grant_type", "in": "query", "required": true, "description": "ig_exchange_token"},
+        {"name": "client_secret", "in": "query", "required": true, "description": "Instagram app secret"}
+      ],
+      "usedBy": "Accounts → Connect (Instagram Login)",
+      "logPath": "/access_token", "docs": "reference/access_token.md"
+    },
+    {
+      "group": "Authentication", "method": "GET", "path": "/refresh_access_token", "status": "USED", "login": "INSTAGRAM",
+      "host": "graph.instagram.com",
+      "summary": "Refresh a long-lived Instagram Login token for another 60 days",
+      "params": [
+        {"name": "grant_type", "in": "query", "required": true, "description": "ig_refresh_token"}
+      ],
+      "usedBy": "Token refresh before expiry (TokenService)",
+      "logPath": "/refresh_access_token", "docs": "reference/refresh_access_token.md"
+    },
+
+    {
+      "group": "Profile", "method": "GET", "path": "/{ig-user-id}", "status": "USED", "login": "FACEBOOK",
+      "summary": "Profile fields of the connected account",
+      "params": [
+        {"name": "fields", "in": "query", "required": true, "description": "id,username,name,profile_picture_url,followers_count,follows_count,media_count"}
+      ],
+      "permissions": ["instagram_basic", "pages_read_engagement"],
+      "usedBy": "Every sync (profile step); Accounts and Overview cards",
+      "notes": "Not requested yet: biography, website, shopping_product_tag_eligibility.",
+      "logPath": "/{id}", "docs": "instagram-graph-api/reference/ig-user.md"
+    },
+    {
+      "group": "Profile", "method": "GET", "path": "/me", "status": "USED", "login": "INSTAGRAM",
+      "host": "graph.instagram.com",
+      "summary": "Profile of the Instagram Login account (user_id is the IG professional account id)",
+      "params": [
+        {"name": "fields", "in": "query", "required": true, "description": "user_id,username,name,account_type,profile_picture_url,followers_count,follows_count,media_count"}
+      ],
+      "usedBy": "Every sync for Instagram Login accounts; connecting",
+      "logPath": "/me", "docs": "reference/me.md"
+    },
+
+    {
+      "group": "Media", "method": "GET", "path": "/{ig-user-id}/media", "status": "USED", "login": "BOTH",
+      "summary": "The account's posts, newest first (up to 10K, stories excluded)",
+      "params": [
+        {"name": "fields", "in": "query", "required": true, "description": "id,caption,media_type,media_product_type,permalink,thumbnail_url,media_url,timestamp,like_count,comments_count,shortcode"},
+        {"name": "limit", "in": "query", "required": false, "description": "Page size (PageLens: 50); follows paging.next"}
+      ],
+      "permissions": ["instagram_basic", "pages_read_engagement"],
+      "usedBy": "Every sync (post list step)",
+      "logPath": "/{id}/media", "docs": "instagram-graph-api/reference/ig-user/media.md"
+    },
+    {
+      "group": "Media", "method": "GET", "path": "/{ig-media-id}", "status": "USED", "login": "BOTH",
+      "summary": "One post's fields, or fresh media links with carousel children",
+      "params": [
+        {"name": "fields", "in": "query", "required": true, "description": "Post fields, or id,media_type,media_url,thumbnail_url,children{…} for the media cache"}
+      ],
+      "permissions": ["instagram_basic", "pages_read_engagement"],
+      "usedBy": "Media cache (sync and Post detail actions); Refresh one post; after publishing",
+      "logPath": "/{id}", "docs": "reference/instagram-media.md"
+    },
+    {
+      "group": "Media", "method": "GET", "path": "/{ig-user-id}/stories", "status": "USED", "login": "FACEBOOK",
+      "summary": "Stories live in the last 24 hours",
+      "params": [
+        {"name": "fields", "in": "query", "required": true, "description": "Same fields as /media"}
+      ],
+      "usedBy": "Stories sync (separate schedule), so stories are kept after they expire",
+      "logPath": "/{id}/stories", "docs": "instagram-graph-api/reference/ig-user/stories.md", "inferred": true
+    },
+    {
+      "group": "Media", "method": "POST", "path": "/{ig-media-id}", "status": "AVAILABLE", "login": "BOTH",
+      "summary": "Turn comments on or off for a post (not live video)",
+      "params": [
+        {"name": "comment_enabled", "in": "query", "required": true, "description": "true or false"}
+      ],
+      "permissions": ["instagram_basic", "instagram_manage_comments", "pages_read_engagement"],
+      "idea": "A comments on/off switch on Post detail, as a guarded write action.",
+      "docs": "reference/instagram-media.md"
+    },
+    {
+      "group": "Media", "method": "DELETE", "path": "/{ig-media-id}", "status": "AVAILABLE", "login": "FACEBOOK",
+      "summary": "Delete a post (carousels by the carousel id)",
+      "permissions": ["instagram_basic", "instagram_manage_contents"],
+      "notes": "Owner decision: PageLens does not delete posts.",
+      "docs": "reference/instagram-media.md"
+    },
+    {
+      "group": "Media", "method": "GET", "path": "/{ig-media-id}/children", "status": "AVAILABLE", "login": "BOTH",
+      "summary": "Items of a carousel",
+      "notes": "PageLens already gets these through field expansion (children{…}) on GET /{ig-media-id}, so no separate call is needed.",
+      "docs": "instagram-graph-api/reference/ig-media/children.md", "inferred": true
+    },
+
+    {
+      "group": "Insights", "method": "GET", "path": "/{ig-media-id}/insights", "status": "USED", "login": "BOTH",
+      "summary": "Lifetime metrics of one post (reach, views, likes, saves, shares, reposts, watch time…)",
+      "params": [
+        {"name": "metric", "in": "query", "required": true, "description": "Per media product type, from instagram-metrics.yml"}
+      ],
+      "permissions": ["instagram_basic", "instagram_manage_insights", "pages_read_engagement"],
+      "usedBy": "Every sync (posts step); Refresh insights; Refresh one post",
+      "notes": "Account insights use the same path shape (/{id}/insights), so the call count covers both rows.",
+      "logPath": "/{id}/insights", "docs": "reference/instagram-media/insights.md"
+    },
+    {
+      "group": "Insights", "method": "GET", "path": "/{ig-user-id}/insights", "status": "USED", "login": "BOTH",
+      "summary": "Account metrics per day, follows/unfollows, and audience demographics",
+      "params": [
+        {"name": "metric", "in": "query", "required": true, "description": "reach, views, profile_views… ; follows_and_unfollows; follower_demographics"},
+        {"name": "period", "in": "query", "required": true, "description": "day, or lifetime for demographics"},
+        {"name": "metric_type", "in": "query", "required": false, "description": "total_value"},
+        {"name": "since / until", "in": "query", "required": false, "description": "One UTC day, as Unix seconds"},
+        {"name": "breakdown", "in": "query", "required": false, "description": "follow_type, age, gender, city, country"},
+        {"name": "timeframe", "in": "query", "required": false, "description": "Demographics window, e.g. this_month"}
+      ],
+      "permissions": ["instagram_basic", "instagram_manage_insights", "pages_read_engagement"],
+      "usedBy": "Every sync (daily metrics and audience steps); Overview and Audience pages",
+      "logPath": "/{id}/insights", "docs": "api-reference/instagram-user/insights"
+    },
+
+    {
+      "group": "Comments", "method": "GET", "path": "/{ig-media-id}/comments", "status": "USED", "login": "BOTH",
+      "summary": "A post's comments with their replies (50 per page)",
+      "params": [
+        {"name": "fields", "in": "query", "required": true, "description": "id,text,timestamp,username,like_count,hidden,replies{…}"}
+      ],
+      "permissions": ["instagram_basic", "instagram_manage_comments", "pages_read_engagement"],
+      "usedBy": "Sync (posts from the last 14 days); Refresh comments (account and post)",
+      "logPath": "/{id}/comments", "docs": "instagram-graph-api/reference/ig-media/comments.md"
+    },
+    {
+      "group": "Comments", "method": "POST", "path": "/{ig-comment-id}/replies", "status": "USED", "login": "BOTH",
+      "summary": "Reply to a comment",
+      "params": [
+        {"name": "message", "in": "form", "required": true, "description": "Reply text (never logged)"}
+      ],
+      "permissions": ["instagram_basic", "instagram_manage_comments", "pages_read_engagement"],
+      "usedBy": "Post detail → Comments → Reply; MCP reply_to_comment (write actions on)",
+      "logPath": "/{id}/replies", "docs": "instagram-graph-api/reference/ig-comment/replies.md"
+    },
+    {
+      "group": "Comments", "method": "POST", "path": "/{ig-comment-id}", "status": "USED", "login": "BOTH",
+      "summary": "Hide or unhide a comment on your post",
+      "params": [
+        {"name": "hide", "in": "form", "required": true, "description": "true or false"}
+      ],
+      "usedBy": "Post detail → Comments → Hide; MCP hide_comment",
+      "logPath": "/{id}", "docs": "instagram-graph-api/reference/ig-comment.md"
+    },
+    {
+      "group": "Comments", "method": "DELETE", "path": "/{ig-comment-id}", "status": "USED", "login": "BOTH",
+      "summary": "Delete a comment on your post",
+      "usedBy": "Post detail → Comments → Delete; MCP delete_comment",
+      "logPath": "/{id}", "docs": "instagram-graph-api/reference/ig-comment.md"
+    },
+    {
+      "group": "Comments", "method": "POST", "path": "/{ig-media-id}/comments", "status": "AVAILABLE", "login": "BOTH",
+      "summary": "Post a new top-level comment on your post",
+      "params": [
+        {"name": "message", "in": "form", "required": true, "description": "Comment text"}
+      ],
+      "idea": "Pin-style first comment (e.g. hashtags or a link note) right after publishing.",
+      "docs": "instagram-graph-api/reference/ig-media/comments.md", "inferred": true
+    },
+    {
+      "group": "Comments", "method": "GET", "path": "/{ig-comment-id}", "status": "AVAILABLE", "login": "BOTH",
+      "summary": "One comment's fields (text, from, like_count, hidden, parent_id…)",
+      "permissions": ["instagram_basic", "instagram_manage_comments", "pages_read_engagement"],
+      "notes": "Comments arrive with their post's /comments call, so PageLens needs no per-comment read.",
+      "docs": "instagram-graph-api/reference/ig-comment.md"
+    },
+    {
+      "group": "Comments", "method": "GET", "path": "/{ig-media-id}/ordered_comments", "status": "AVAILABLE", "login": "FACEBOOK",
+      "summary": "Comments in Instagram's ranked order",
+      "idea": "Show comments as Instagram ranks them (top comments) next to the newest-first view.",
+      "docs": "instagram-graph-api/reference/ig-media/comments.md", "inferred": true
+    },
+
+    {
+      "group": "Publishing", "method": "POST", "path": "/{ig-user-id}/media", "status": "USED", "login": "BOTH",
+      "summary": "Create a container (image, video/reel, story, carousel item or carousel)",
+      "params": [
+        {"name": "image_url / video_url", "in": "form", "required": false, "description": "Public URL of the media"},
+        {"name": "media_type", "in": "form", "required": false, "description": "REELS, STORIES, CAROUSEL, VIDEO"},
+        {"name": "caption", "in": "form", "required": false, "description": "Caption (never logged)"},
+        {"name": "children", "in": "form", "required": false, "description": "Carousel item container ids"},
+        {"name": "is_carousel_item", "in": "form", "required": false, "description": "true for carousel items"},
+        {"name": "upload_type", "in": "form", "required": false, "description": "resumable, for local video uploads"}
+      ],
+      "permissions": ["instagram_basic", "instagram_content_publish", "pages_read_engagement"],
+      "usedBy": "Publish page; MCP publish tools",
+      "notes": "Containers expire after 24 h; 400 containers per account per rolling 24 h.",
+      "logPath": "/{id}/media", "docs": "instagram-graph-api/reference/ig-user/media.md"
+    },
+    {
+      "group": "Publishing", "method": "POST", "path": "/ig-api-upload/{ig-container-id}", "status": "USED", "login": "FACEBOOK",
+      "host": "rupload.facebook.com",
+      "summary": "Resumable upload of a local video into a container",
+      "params": [
+        {"name": "offset", "in": "header", "required": true, "description": "Byte offset to resume from"},
+        {"name": "file_size", "in": "header", "required": true, "description": "Total bytes"}
+      ],
+      "usedBy": "Publish page → local video (Facebook Login accounts only)",
+      "logPath": "/ig-api-upload/{id}", "docs": "instagram-graph-api/reference/ig-user/media.md"
+    },
+    {
+      "group": "Publishing", "method": "GET", "path": "/{ig-container-id}", "status": "USED", "login": "BOTH",
+      "summary": "Container status (IN_PROGRESS, FINISHED, ERROR, EXPIRED, PUBLISHED) and upload progress",
+      "params": [
+        {"name": "fields", "in": "query", "required": true, "description": "status_code,status or video_status"}
+      ],
+      "permissions": ["instagram_basic", "instagram_content_publish", "pages_read_engagement"],
+      "usedBy": "Publish jobs: checked before and after media_publish",
+      "notes": "Not requested yet: copyright_check_status.",
+      "logPath": "/{id}", "docs": "instagram-graph-api/reference/ig-container.md"
+    },
+    {
+      "group": "Publishing", "method": "POST", "path": "/{ig-user-id}/media_publish", "status": "USED", "login": "BOTH",
+      "summary": "Publish a FINISHED container",
+      "params": [
+        {"name": "creation_id", "in": "form", "required": true, "description": "Container id"}
+      ],
+      "permissions": ["instagram_basic", "instagram_content_publish", "pages_read_engagement"],
+      "usedBy": "Publish page; MCP publish tools (never retried)",
+      "logPath": "/{id}/media_publish", "docs": "instagram-graph-api/reference/ig-user/media_publish.md"
+    },
+    {
+      "group": "Publishing", "method": "GET", "path": "/{ig-user-id}/content_publishing_limit", "status": "USED", "login": "BOTH",
+      "summary": "Posts published in the last 24 h against the quota",
+      "params": [
+        {"name": "fields", "in": "query", "required": true, "description": "config,quota_usage"}
+      ],
+      "usedBy": "Publish page quota line",
+      "logPath": "/{id}/content_publishing_limit", "docs": "instagram-graph-api/reference/ig-user/content_publishing_limit.md"
+    },
+
+    {
+      "group": "Discovery", "method": "GET", "path": "/{ig-user-id}?fields=business_discovery.username(…)", "status": "AVAILABLE", "login": "FACEBOOK",
+      "summary": "Public profile and recent posts of another business or creator account",
+      "params": [
+        {"name": "fields", "in": "query", "required": true, "description": "business_discovery.username(name){followers_count,media_count,media{like_count,comments_count,timestamp,…}}"}
+      ],
+      "idea": "Competitor benchmarks: compare followers, posting rhythm and likes/comments per post with chosen accounts.",
+      "notes": "Other accounts' media come without media_url in some cases and without insights.",
+      "docs": "instagram-graph-api/reference/ig-user/business_discovery.md", "inferred": true
+    },
+    {
+      "group": "Hashtags", "method": "GET", "path": "/ig_hashtag_search", "status": "AVAILABLE", "login": "FACEBOOK",
+      "summary": "Find a hashtag's id by name",
+      "params": [
+        {"name": "user_id", "in": "query", "required": true, "description": "Your IG user id"},
+        {"name": "q", "in": "query", "required": true, "description": "Hashtag name without #"}
+      ],
+      "permissions": ["instagram_basic"],
+      "idea": "Hashtag research for captions on the Publish page.",
+      "notes": "Needs the Instagram Public Content Access feature. At most 30 different hashtags per 7 days.",
+      "docs": "instagram-graph-api/reference/ig-hashtag-search.md"
+    },
+    {
+      "group": "Hashtags", "method": "GET", "path": "/{ig-hashtag-id}", "status": "AVAILABLE", "login": "FACEBOOK",
+      "summary": "A hashtag's id and name",
+      "permissions": ["instagram_basic"],
+      "notes": "Needs Instagram Public Content Access.",
+      "docs": "instagram-graph-api/reference/ig-hashtag.md"
+    },
+    {
+      "group": "Hashtags", "method": "GET", "path": "/{ig-hashtag-id}/top_media", "status": "AVAILABLE", "login": "FACEBOOK",
+      "summary": "Most popular public posts with a hashtag",
+      "params": [
+        {"name": "user_id", "in": "query", "required": true, "description": "Your IG user id"},
+        {"name": "fields", "in": "query", "required": false, "description": "id,caption,like_count,comments_count,media_type,permalink,timestamp"}
+      ],
+      "idea": "See what performs under the hashtags the account uses.",
+      "notes": "No view, save or share counts for other accounts' posts.",
+      "docs": "instagram-graph-api/reference/ig-hashtag/top-media.md", "inferred": true
+    },
+    {
+      "group": "Hashtags", "method": "GET", "path": "/{ig-hashtag-id}/recent_media", "status": "AVAILABLE", "login": "FACEBOOK",
+      "summary": "Public posts with a hashtag from the last 24 hours",
+      "params": [
+        {"name": "user_id", "in": "query", "required": true, "description": "Your IG user id"}
+      ],
+      "docs": "instagram-graph-api/reference/ig-hashtag/recent-media.md", "inferred": true
+    },
+    {
+      "group": "Hashtags", "method": "GET", "path": "/{ig-user-id}/recently_searched_hashtags", "status": "AVAILABLE", "login": "FACEBOOK",
+      "summary": "Hashtags the account searched in the last 7 days (counts toward the 30 limit)",
+      "docs": "instagram-graph-api/reference/ig-user/recently_searched_hashtags.md", "inferred": true
+    },
+
+    {
+      "group": "Mentions & tags", "method": "GET", "path": "/{ig-user-id}/tags", "status": "AVAILABLE", "login": "FACEBOOK",
+      "summary": "Posts by others in which the account is tagged",
+      "idea": "A 'Tagged' tab: user-generated content and who tags the account.",
+      "docs": "instagram-graph-api/reference/ig-user/tags.md", "inferred": true
+    },
+    {
+      "group": "Mentions & tags", "method": "GET", "path": "/{ig-user-id}?fields=mentioned_media.media_id(…)", "status": "AVAILABLE", "login": "FACEBOOK",
+      "summary": "A post whose caption @mentions the account",
+      "notes": "Needs the media id, normally delivered by the mentions webhook.",
+      "docs": "instagram-graph-api/reference/ig-user/mentioned_media.md", "inferred": true
+    },
+    {
+      "group": "Mentions & tags", "method": "GET", "path": "/{ig-user-id}?fields=mentioned_comment.comment_id(…)", "status": "AVAILABLE", "login": "FACEBOOK",
+      "summary": "A comment that @mentions the account",
+      "notes": "Needs the comment id, normally delivered by the mentions webhook.",
+      "docs": "instagram-graph-api/reference/ig-user/mentioned_comment.md", "inferred": true
+    },
+    {
+      "group": "Mentions & tags", "method": "POST", "path": "/{ig-user-id}/mentions", "status": "AVAILABLE", "login": "FACEBOOK",
+      "summary": "Reply to a caption or comment that @mentions the account",
+      "docs": "instagram-graph-api/reference/ig-user/mentions.md", "inferred": true
+    },
+
+    {
+      "group": "Collaboration", "method": "GET", "path": "/{ig-media-id}/collaborators", "status": "AVAILABLE", "login": "FACEBOOK",
+      "summary": "Collaborators of a post and their invite status",
+      "docs": "instagram-graph-api/reference/ig-media/collaborators.md", "inferred": true
+    },
+    {
+      "group": "Collaboration", "method": "GET", "path": "/{ig-user-id}/collaborative_media", "status": "AVAILABLE", "login": "FACEBOOK",
+      "summary": "Posts where the account is an accepted collaborator",
+      "idea": "Include collab posts owned by partners in the analysis.",
+      "docs": "instagram-api-with-facebook-login/collaboration.md", "inferred": true
+    },
+    {
+      "group": "Collaboration", "method": "GET", "path": "/{ig-user-id}/collaboration_invites", "status": "AVAILABLE", "login": "FACEBOOK",
+      "summary": "Pending collaboration invites",
+      "docs": "instagram-api-with-facebook-login/collaboration.md", "inferred": true
+    },
+
+    {
+      "group": "Live & events", "method": "GET", "path": "/{ig-user-id}/live_media", "status": "AVAILABLE", "login": "FACEBOOK",
+      "summary": "Live videos currently broadcasting",
+      "docs": "instagram-graph-api/reference/ig-user/live_media.md", "inferred": true
+    },
+    {
+      "group": "Live & events", "method": "GET", "path": "/{ig-user-id}/upcoming_events", "status": "AVAILABLE", "login": "FACEBOOK",
+      "summary": "Events the account hosts",
+      "docs": "instagram-api-with-facebook-login/upcoming-events.md", "inferred": true
+    },
+
+    {
+      "group": "Shopping", "method": "GET", "path": "/{ig-user-id}/available_catalogs", "status": "AVAILABLE", "login": "FACEBOOK",
+      "summary": "Product catalogs the account can tag from",
+      "notes": "Needs catalog_management and instagram_shopping_tag_products.",
+      "docs": "instagram-graph-api/reference/ig-user/available_catalogs.md", "inferred": true
+    },
+    {
+      "group": "Shopping", "method": "GET", "path": "/{ig-user-id}/catalog_product_search", "status": "AVAILABLE", "login": "FACEBOOK",
+      "summary": "Search products in a catalog for tagging",
+      "docs": "instagram-graph-api/reference/ig-user/catalog_product_search.md", "inferred": true
+    },
+    {
+      "group": "Shopping", "method": "GET", "path": "/{ig-media-id}/product_tags", "status": "AVAILABLE", "login": "FACEBOOK",
+      "summary": "Product tags on a post (POST creates or updates them)",
+      "docs": "instagram-graph-api/reference/ig-media/product_tags.md", "inferred": true
+    },
+
+    {
+      "group": "Other", "method": "GET", "path": "/instagram_oembed", "status": "AVAILABLE", "login": "FACEBOOK",
+      "summary": "Embed HTML for a public Instagram post",
+      "notes": "Uses an app token and the oEmbed Read feature.",
+      "docs": "oembed.md", "inferred": true
+    },
+    {
+      "group": "Other", "method": "GET", "path": "/{ig-user-id}/connected_threads_user", "status": "AVAILABLE", "login": "FACEBOOK",
+      "summary": "The Threads account linked to this Instagram account",
+      "docs": "instagram-graph-api/reference/ig-user/connected_threads_user.md", "inferred": true
+    },
+    {
+      "group": "Other", "method": "GET", "path": "/{ig-user-id}/authorized_adaccounts", "status": "AVAILABLE", "login": "FACEBOOK",
+      "summary": "Ad accounts allowed to use this account (agencies: /agencies)",
+      "docs": "instagram-graph-api/reference/ig-user.md", "inferred": true
+    },
+    {
+      "group": "Other", "method": "POST", "path": "/{app-id}/subscriptions", "status": "AVAILABLE", "login": "FACEBOOK",
+      "summary": "Webhooks: get comments, mentions and story insights pushed instead of polling",
+      "notes": "Needs a public HTTPS callback URL; the dashboard only listens on 127.0.0.1.",
+      "docs": "webhooks/setup.md", "inferred": true
+    }
+  ]
+}

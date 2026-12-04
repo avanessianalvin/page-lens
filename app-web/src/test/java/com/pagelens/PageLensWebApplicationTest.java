@@ -385,6 +385,29 @@ class PageLensWebApplicationTest {
     }
 
     @Test
+    void metaApiCatalogJoinsUsedEndpointsWithTheirCallCounts() {
+        jdbc.sql("""
+                INSERT INTO api_call_log (http_method, endpoint, http_status, error_code) VALUES
+                ('GET', 'graph.facebook.com/v27.0/17841400000000001/comments?fields=id&access_token=***', 200, NULL),
+                ('GET', 'https://graph.facebook.com/v27.0/18000000000000003/comments?after=x', 400, 'INVALID_REQUEST'),
+                ('POST', 'rupload.facebook.com/ig-api-upload/v27.0/17900000000000001', 200, NULL)
+                """).update();
+        var body = assertThat(mvc.get().uri("/api/meta-api").with(OWNER)).hasStatusOk().bodyJson();
+        body.extractingPath("$.apiVersion").isEqualTo("v27.0");
+        body.extractingPath("$.entries[?(@.endpoint.path == '/{ig-media-id}/comments' && @.endpoint.method == 'GET')].calls")
+                .asArray().containsExactly(2);
+        body.extractingPath("$.entries[?(@.endpoint.path == '/{ig-media-id}/comments' && @.endpoint.method == 'GET')].errors")
+                .asArray().containsExactly(1);
+        body.extractingPath("$.entries[?(@.endpoint.path == '/ig-api-upload/{ig-container-id}')].calls")
+                .asArray().containsExactly(1);
+        body.extractingPath("$.entries[?(@.endpoint.status == 'AVAILABLE')].calls").asArray().isNotEmpty()
+                .allMatch(c -> ((Number) c).longValue() == 0);
+        // GET /{id} serves profile, media node and container reads
+        body.extractingPath("$.entries[?(@.endpoint.path == '/{ig-user-id}' && @.endpoint.method == 'GET')].sharedWith")
+                .asArray().containsExactly(2);
+    }
+
+    @Test
     void opsEndpointsAlertsSettingsExportPurgeAndSyncAll() throws Exception {
         stubInstagramAccount();
         long id = connections.connectWithToken(LoginType.INSTAGRAM_LOGIN, "TEST-TOKEN-123").getFirst().id();

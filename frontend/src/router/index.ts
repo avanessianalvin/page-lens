@@ -16,6 +16,7 @@ const router = createRouter({
     { path: '/publish', name: 'publish', component: () => import('@/views/PublishView.vue') },
     { path: '/logs', name: 'logs', component: () => import('@/views/LogsView.vue') },
     { path: '/settings', name: 'settings', component: () => import('@/views/SettingsView.vue') },
+    { path: '/meta-api', name: 'meta-api', component: () => import('@/views/MetaApiView.vue') },
     { path: '/:pathMatch(.*)*', redirect: '/overview' },
   ],
 })

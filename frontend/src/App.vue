@@ -36,6 +36,7 @@ async function logout() {
         <RouterLink to="/publish">Publish</RouterLink>
         <RouterLink to="/accounts">Accounts</RouterLink>
         <RouterLink to="/logs">Logs</RouterLink>
+        <RouterLink to="/meta-api">Meta API</RouterLink>
         <RouterLink to="/settings">Settings</RouterLink>
       </nav>
       <span class="pl-spacer" />

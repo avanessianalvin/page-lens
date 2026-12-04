@@ -532,6 +532,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/meta-api": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["metaApi"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/media-cache": {
         parameters: {
             query?: never;
@@ -1319,6 +1335,47 @@ export interface components {
             postedAt?: string;
             hidden?: boolean;
             replies?: components["schemas"]["Comment"][];
+        };
+        MetaApiCatalog: {
+            apiVersion?: string;
+            docsBase?: string;
+            /** Format: int32 */
+            statsDays?: number;
+            entries?: components["schemas"]["MetaEndpointStats"][];
+        };
+        MetaEndpoint: {
+            group?: string;
+            method?: string;
+            path?: string;
+            status?: string;
+            login?: string;
+            host?: string;
+            summary?: string;
+            params?: components["schemas"]["MetaParam"][];
+            permissions?: string[];
+            usedBy?: string;
+            idea?: string;
+            notes?: string;
+            docs?: string;
+            logPath?: string;
+            inferred?: boolean;
+        };
+        MetaEndpointStats: {
+            endpoint?: components["schemas"]["MetaEndpoint"];
+            /** Format: int64 */
+            calls?: number;
+            /** Format: int64 */
+            errors?: number;
+            /** Format: date-time */
+            lastCalledAt?: string;
+            /** Format: int32 */
+            sharedWith?: number;
+        };
+        MetaParam: {
+            name?: string;
+            in?: string;
+            required?: boolean;
+            description?: string;
         };
         MediaCacheView: {
             stats?: components["schemas"]["Stats"];
@@ -2520,6 +2577,26 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["Comment"][];
+                };
+            };
+        };
+    };
+    metaApi: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["MetaApiCatalog"];
                 };
             };
         };

@@ -118,6 +118,8 @@ All under `PAGELENS_LOG_DIR` (default `./logs`). JSON lines, rotated daily or at
 
 The same information is in the database (`api_call_log`, `audit_log`, `sync_run`) and on the dashboard's **Logs** page. Click a correlation id there to see every line from that request or sync run. Access tokens and secrets are masked (`access_token=***`) before anything is logged or stored. Comment text is never logged.
 
+The **Meta API** page (`/meta-api`) lists every Graph API endpoint PageLens calls, with its calls and failures in the last 30 days from `api_call_log` (matched by method and path, numeric ids as `{id}`). It also lists the Facebook Login endpoints PageLens does not use yet. To add or change an entry, edit `core/src/main/resources/meta-api-catalog.json`: a used entry needs `logPath`, and `ApiCatalogTest` checks the file.
+
 Every line from one request, sync run or MCP call shares a `correlationId`. HTTP responses return it in the `X-Correlation-Id` header.
 
 Change a log level at runtime (web app):

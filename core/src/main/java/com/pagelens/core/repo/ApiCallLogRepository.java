@@ -86,6 +86,34 @@ public class ApiCallLogRepository implements ApiCallRecorder {
                 .optional();
     }
 
+    /** Calls per endpoint shape since a time. */
+    public record PathStats(long calls, long errors, Instant lastAt) {
+    }
+
+    /**
+     * Calls since {@code since} grouped by "METHOD /path", where the path drops the host, the query and the
+     * version segment and turns numeric ids into {id}: {@code graph.facebook.com/v27.0/1784…/insights?…} →
+     * {@code GET /{id}/insights}. Matches {@code logPath} in meta-api-catalog.json.
+     */
+    public Map<String, PathStats> pathStats(Instant since) {
+        Map<String, PathStats> out = new LinkedHashMap<>();
+        jdbc.sql("""
+                        SELECT http_method, p, count(*) AS calls,
+                               count(*) FILTER (WHERE error_code IS NOT NULL OR http_status >= 400) AS errors,
+                               max(created_at) AS last_at
+                        FROM (SELECT http_method, error_code, http_status, created_at,
+                                     regexp_replace(regexp_replace(regexp_replace(split_part(endpoint, '?', 1),
+                                         '^(https?://)?[^/]+', ''), '/v[0-9]+\\.[0-9]+', ''), '/[0-9]{5,}', '/{id}', 'g') AS p
+                              FROM api_call_log WHERE created_at > :since) x
+                        GROUP BY http_method, p
+                        """)
+                .param("since", ts(since))
+                .query((rs, n) -> out.put(rs.getString("http_method") + " " + rs.getString("p"),
+                        new PathStats(rs.getLong("calls"), rs.getLong("errors"), instant(rs, "last_at"))))
+                .list();
+        return out;
+    }
+
     public List<ApiCallEntry> search(Filter f) {
         StringBuilder sql = new StringBuilder("SELECT * FROM api_call_log WHERE 1 = 1");
         Map<String, Object> p = new LinkedHashMap<>();

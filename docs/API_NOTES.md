@@ -266,6 +266,27 @@ Sources: [Rate limiting](https://developers.facebook.com/docs/graph-api/overview
 - Comments edge: "Returns a maximum of 50 comments per query", newest first, top-level only (replies via the `replies` field), "Comments cannot be filtered by timestamp". **No time window**: the 14 days are PageLens's own `pagelens.sync.comment-days`.
 - Live: comments of a biayna post were read with the system user token (per-post refresh, 2026-12-04), so the token's scopes cover comments.
 
+## Verified 2026-12-04: API catalog (dashboard "Meta API" page)
+
+Sources, read 2026-12-04 (Graph API v27.0, "The latest version is: v27.0"): the Instagram Platform `llms.txt` index, `reference.md`, and the reference pages for IG User, IG Media, IG Comment, IG User media, IG Container, IG Hashtag Search and IG Hashtag. The edge lists on the IG User and IG Media pages supplied the rest.
+
+- Each catalog entry is in `core/src/main/resources/meta-api-catalog.json`. Entries marked `inferred` come only from the index or the edge lists, so their method and permissions are unconfirmed. Read the reference page before building one.
+- From the reference pages:
+  - `POST /{ig-media-id}?comment_enabled=` toggles comments on a post (not on live video). It needs `instagram_manage_comments`.
+  - `DELETE /{ig-media-id}` works with Facebook Login only and needs `instagram_manage_contents`. The page's syntax line says POST, but its example uses DELETE.
+  - The hashtag endpoints (`ig_hashtag_search`, `/{ig-hashtag-id}` and its `top_media` and `recent_media` edges) work with Facebook Login only.
+    - They need the "Instagram Public Content Access" feature.
+    - At most 30 unique hashtags per 7 days.
+    - They return no view, save, share or repost counts.
+  - Containers expire after 24 h. An account can create 400 containers per rolling 24 h. `copyright_check_status` is a container field PageLens doesn't request.
+  - `live_media`, `collaborative_media`, `collaborators` and `ordered_comments` are Facebook Login only.
+- The IG User and IG Media pages list three setups:
+  - Unified Login: graph.facebook.com with a Business Integration System User token.
+  - Instagram Login: graph.instagram.com.
+  - Facebook Login: graph.facebook.com.
+- Messaging and the Conversations API appear under the Instagram Login section of the index. No Facebook Login variant was confirmed, so the catalog leaves them out.
+- No page read marked an endpoint deprecated.
+
 ## Still to verify (needs a live account)
 
 - [ ] **Windsor:** each field group (profile, daily, daily totals, media, comments, stories, audience) works with a real key; `date` on daily rows is the metric day; the API works on the free plan.
