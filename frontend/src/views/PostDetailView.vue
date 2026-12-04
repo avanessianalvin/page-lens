@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import Button from 'primevue/button'
 import Column from 'primevue/column'
 import DataTable from 'primevue/datatable'
@@ -16,6 +17,8 @@ import { copyText, deleteVideo, formatBytes } from '@/mediaCache'
 import { METRIC_ICONS } from '@/metrics'
 import { refreshPost } from '@/postActions'
 import HoverPreview from '@/components/HoverPreview.vue'
+import ImageViewer, { type ViewerImage } from '@/components/ImageViewer.vue'
+import { usePostsTableStore } from '@/stores/postsTable'
 import { useHoverPreview } from '@/composables/useHoverPreview'
 import { useConfirm } from 'primevue/useconfirm'
 import { useToast } from 'primevue/usetoast'
@@ -133,21 +136,63 @@ async function loadComments() {
   comments.value = await call(api.GET('/api/posts/{id}/comments', { params: { path: { id: Number(props.id) } } }))
 }
 
-onMounted(async () => {
+async function loadAll() {
+  error.value = null
+  viewerIndex.value = null
   try {
     detail.value = await call(api.GET('/api/posts/{id}', { params: { path: { id: Number(props.id) } } }))
     await loadComments()
     media.value = await call(api.GET('/api/posts/{id}/media', { params: { path: { id: Number(props.id) } } }))
-    call(api.GET('/api/media-cache')).then((v) => (last.value = v.settings?.last ?? null)).catch(() => {})
   } catch (e) {
     error.value = String(e)
   }
+}
+
+onMounted(async () => {
+  await loadAll()
+  call(api.GET('/api/media-cache')).then((v) => (last.value = v.settings?.last ?? null)).catch(() => {})
 })
+// Previous / Next reuse this page for another post.
+watch(() => props.id, () => {
+  window.scrollTo({ top: 0 })
+  loadAll()
+})
+
+/** Previous / next post in the Posts table's order (its sort, filters and page), when opened from the table. */
+const router = useRouter()
+const table = usePostsTableStore()
+const stepping = ref(false)
+const tablePosition = computed(() => table.position(Number(props.id)))
+async function goTo(step: -1 | 1) {
+  stepping.value = true
+  try {
+    const id = await table.neighbor(Number(props.id), step)
+    if (id != null) router.push(`/posts/${id}`)
+  } catch (e) {
+    toast.add({ severity: 'error', summary: 'Could not load the next posts', detail: String(e), life: 6000 })
+  } finally {
+    stepping.value = false
+  }
+}
+
+/** Cached images and frames open in a popup viewer (previous/next), not a new tab. */
+const viewerIndex = ref<number | null>(null)
+const viewerImages = computed<ViewerImage[]>(() =>
+  (media.value?.assets ?? []).map((a) => ({ src: assetUrl(a.id!), label: assetLabel(a) })))
 </script>
 
 <template>
   <main class="pl-page">
-    <Button label="Back to posts" icon="pi pi-arrow-left" text size="small" @click="$router.push('/posts')" />
+    <div class="pl-detail-nav">
+      <Button label="Back to posts" icon="pi pi-arrow-left" text size="small" @click="$router.push('/posts')" />
+      <div v-if="tablePosition != null" class="pl-detail-steps">
+        <Button v-tooltip.bottom="'Previous post in the table'" label="Previous" icon="pi pi-chevron-left" text
+          size="small" :disabled="stepping || tablePosition === 0" @click="goTo(-1)" />
+        <span class="pl-muted pl-small">{{ tablePosition + 1 }} of {{ formatNumber(table.total) }}</span>
+        <Button v-tooltip.bottom="'Next post in the table'" label="Next" icon="pi pi-chevron-right" icon-pos="right"
+          text size="small" :disabled="stepping || tablePosition >= table.total - 1" @click="goTo(1)" />
+      </div>
+    </div>
     <Message v-if="error" severity="error" :closable="false">{{ error }}</Message>
 
     <template v-if="post">
@@ -211,9 +256,10 @@ onMounted(async () => {
             @click="copy(media.folder)" />
         </div>
         <div v-if="media.assets?.length" class="pl-strip">
-          <figure v-for="a in media.assets" :key="a.id">
-            <a :href="assetUrl(a.id!)" target="_blank" rel="noopener"><img :src="assetUrl(a.id!)" :alt="assetLabel(a)" loading="lazy"
-              @mouseenter="hover.show($event, assetUrl(a.id!))" @mouseleave="hover.hide" /></a>
+          <figure v-for="(a, i) in media.assets" :key="a.id">
+            <button type="button" class="pl-strip-open" :aria-label="'View ' + assetLabel(a)" @click="viewerIndex = i">
+              <img :src="assetUrl(a.id!)" :alt="assetLabel(a)" loading="lazy" />
+            </button>
             <figcaption class="pl-muted">{{ assetLabel(a) }}</figcaption>
           </figure>
         </div>
@@ -272,6 +318,7 @@ onMounted(async () => {
       </section>
     </template>
     <HoverPreview :preview="hover.preview.value" :size="hover.size" fit="contain" />
+    <ImageViewer v-model:index="viewerIndex" :images="viewerImages" />
   </main>
 </template>
 
@@ -298,6 +345,32 @@ h2 {
   width: auto;
   border-radius: 6px;
   display: block;
+}
+.pl-strip-open {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+  border-radius: 6px;
+}
+.pl-strip-open:hover img,
+.pl-strip-open:focus-visible img {
+  outline: 2px solid var(--p-primary-color);
+  outline-offset: 2px;
+}
+.pl-detail-nav {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+}
+.pl-detail-steps {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+.pl-small {
+  font-size: 0.8rem;
 }
 .pl-time {
   font-size: 0.8rem;

@@ -15,6 +15,15 @@
 - **Refresh comments:** a sync type `COMMENTS` (Accounts → **Refresh comments**, `?job=COMMENTS`) fetches the comment threads and replies of every post that has comments (0-comment posts cost no call), up to 500 per run, least recently fetched first. Post detail → Comments has **Refresh comments** for one post (`POST /api/posts/{id}/comments/refresh`) and says when a post's comments were never fetched. Regular syncs still fetch comments only for posts from the last 14 days (`pagelens.sync.comment-days`, PageLens's own limit; Meta has none).
 - **Stop a sync:** while a sync runs, the account card's Sync now button becomes **Stop** (`POST /api/accounts/{id}/sync/stop`, MCP tool `stop_sync`). The run stops after the post it is on and ends as the new status `STOPPED`, keeping what it fetched; its message says who stopped it and at which step (e.g. "comments at 120/272"). Works for every job and for runs started by either process: the request is stored in `sync_run.stop_requested_at` (`V9__sync_run_stop.sql`) and checked before each step. No Pause (owner agreed): a paused run would block scheduled syncs, and running INSIGHTS or COMMENTS again continues where it stopped.
 - **Account picker shows the avatar:** the account selector (Overview, Posts, Analysis, Audience, Publish, Settings) shows each account's profile picture next to its name, falling back to the first letter when there is none or the signed Meta link has expired.
+- **Post detail: Previous / Next** (owner request):
+  - Steps through posts in the Posts table's order, with its sort, filters and page size, and shows "12 of 272".
+  - At a page edge it loads the neighbouring page. Back to posts then opens on that page.
+  - The buttons appear only when the post was opened from the table.
+  - The table's query moved into `stores/postsTable.ts` (`fetchPage`, `neighbor`).
+- **Image viewer** (owner request): clicking a cached image or frame on Post detail opens it in a popup instead of a new tab.
+  - The popup is 900 px wide (at most 95 % of the window) and 75 % of the window high, on a dark background.
+  - Previous/next buttons and the ← → keys browse the post's images. "3 / 5" and an "Open in a new tab" link sit underneath.
+  - Shared component `components/ImageViewer.vue`.
 - **No more black video frames** (owner report): scene detection fires on fades and dips to black between clips, so the frame it kept there was black. A @biaynainfantmassage Reel had 2 of its 3 frames black.
   - Each frame's average brightness is now checked: per pixel the brightest of R, G and B, so saturated colours aren't mistaken for dark. Under 40 of 255 counts as dark.
   - A dark frame is retaken 0.5, 1, 1.5, 2 and 3 s later. It never goes past the next frame or the end of the video, and the frame is dropped if all tries are dark.

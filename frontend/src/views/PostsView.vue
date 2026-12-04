@@ -55,25 +55,12 @@ const SORT_KEYS: Record<string, string> = {
   'latest.totalInteractions': 'total_interactions', 'latest.reposts': 'reposts',
 }
 
-function isoDay(d?: Date | null) {
-  if (!d) return undefined
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-}
-
 async function load() {
   if (!store.selectedId) return
   loading.value = true
   try {
-    const res = await call(api.GET('/api/accounts/{id}/posts', {
-      params: {
-        path: { id: store.selectedId },
-        query: {
-          page: page.value, size: size.value, sort: sort.value, dir: dir.value, type: type.value ?? undefined,
-          cache: cacheFilter.value ?? undefined,
-          from: isoDay(range.value?.[0]), to: isoDay(range.value?.[1] ?? range.value?.[0]),
-        },
-      },
-    }))
+    table.accountId = store.selectedId
+    const res = await table.fetchPage(page.value)
     rows.value = res.items ?? []
     total.value = res.total ?? 0
   } catch (e) {
