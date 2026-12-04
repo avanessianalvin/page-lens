@@ -222,7 +222,7 @@ Shown as the bell in the header, on the Overview page, on each account card, and
 
 ## Media cache folder
 
-- `media-cache/<account id>/<instagram media id>/`: `image.jpg`, `cover.jpg`, `frame-N.jpg`, `item-N/` for carousels, and `video.mp4` when the original video was kept by hand. Metadata is in the `media_asset` table. Post detail shows each post's folder and video path, with a copy button.
+- `media-cache/<account id>/<instagram media id>/`: `image.jpg`, `cover.jpg`, `frame-N.jpg`, `item-N/` for carousels, and `video.mp4` when the original video was kept by hand. Metadata is in the `media_asset` table. Post detail shows each post's folder and video path, with a copy button. Clicking a cached image opens a popup viewer (previous/next, ← →). Previous/Next at the top steps through posts in the Posts table's order.
 - **Manual actions** (Posts page, Media column; Post detail):
   - **Cache / Re-cache** (cloud or refresh icon): fetches the post now, whatever its age or the "latest N" setting. One Graph call, then CDN downloads. A re-cache replaces images and frames; a kept video stays.
   - **Keep original video** (video icon, video posts only): downloads the MP4 next to the frames. It counts toward the size cap (`PAGELENS_MEDIA_MAX_GB`) and the per-file limit (`max-file-mb`, 200 MB). Disabled when Meta withholds the video (badge "Video withheld", usually copyrighted audio): PageLens can't download those. Post detail plays it, offers a download, and can delete it.

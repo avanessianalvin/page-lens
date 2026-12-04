@@ -45,6 +45,15 @@ The state of PageLens for whoever picks up next (a new session or a person). Rea
 9. **Media cache (2026-12-03).** The owner approved local copies of post images and video frames for Claude (Option A, with scene-change frames). ffmpeg was installed, the feature was built and tested, and it ran live on @kafka.kaffee. While verifying it, a scheduler collision was found and fixed: the 18:00 stories run blocked the 18:00 FULL sync, which used to be skipped. The `visual_analysis` MCP prompt was added the same day.
 10. **Second account, system user token (2026-12-03).** @biaynainfantmassage's Facebook Page belongs to a portfolio that can't be added to the developer's, so the Page route didn't work. The App Dashboard's Unified Login page generated a never-expiring **system user token** for it, which reads the account directly on `graph.facebook.com`. PageLens got an optional "Instagram account ID" on Paste a token → Facebook Login for this (CHANGELOG, API_NOTES, META_CONNECT_GUIDE "Alternative").
 11. **Media cache manual actions (2026-12-04).** The owner asked for cache status badges and buttons per post. A Reel without frames turned out to be one whose video Meta withholds (copyrighted audio). Built: the Media column with badges, Cache / Re-cache for any post, Keep original video (an owner-approved change to "videos not kept", manual only), Delete cache, Cache selected (background queue), a cache filter, and file paths on Post detail (CHANGELOG, MEDIA_CACHE_PLAN, RUNBOOK "Media cache folder").
+12. **Later on 2026-12-04.** Built at the owner's request, details in CHANGELOG:
+    - Reposts metric, Refresh insights, per-post Refresh, the API usage bar.
+    - Refresh comments, which ran live on @biaynainfantmassage: 1,869 comments on 266 posts.
+    - Stop sync (status `STOPPED`, MCP `stop_sync`); the Posts table keeps its place.
+    - The Meta API page: endpoints used and not yet implemented, with call counts.
+    - Attach your own video to a post, for videos Meta withholds; checked live on 2 withheld Reels.
+    - Dark frames are retaken a little later: 2 posts had black frames at fades.
+    - Post detail Previous/Next and an image popup.
+    - Owner question answered: Unified Login (system user) tokens need a professional (Business or Creator) Instagram account but no linked Facebook Page.
 
 ## Open items
 
