@@ -423,8 +423,6 @@ onUnmounted(() => window.clearInterval(poll))
           label="Refresh comments" icon="pi pi-comments" size="small" severity="secondary" outlined
           :disabled="isSyncing(item.account?.id) || item.account?.status !== 'ACTIVE' || item.account?.loginType === 'IMPORT' || item.account?.loginType === 'WINDSOR'"
           @click="refreshAllComments(item.account!)" />
-        <Button label="Posts" icon="pi pi-images" size="small" severity="secondary" outlined
-          @click="store.select(item.account!.id!); router.push('/posts')" />
         <Button label="Disconnect" icon="pi pi-trash" size="small" severity="danger" text
           @click="disconnect(item.account!)" />
       </div>

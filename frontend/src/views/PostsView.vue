@@ -7,6 +7,7 @@ import Column from 'primevue/column'
 import DataTable, { type DataTablePageEvent, type DataTableSortEvent } from 'primevue/datatable'
 import DatePicker from 'primevue/datepicker'
 import Select from 'primevue/select'
+import AccountPicker from '@/components/AccountPicker.vue'
 import Tag from 'primevue/tag'
 import { useToast } from 'primevue/usetoast'
 import { api, call, type Schemas } from '@/api/client'
@@ -191,11 +192,7 @@ function pollQueue() {
   <main class="pl-page">
     <h1>Posts</h1>
     <div class="pl-toolbar">
-      <Select v-model="store.selectedId" :options="store.items.map((a) => a.account)" option-label="username"
-        option-value="id" placeholder="Account" @update:model-value="store.select">
-        <template #value="{ value }">@{{ store.items.find((a) => a.account?.id === value)?.account?.username ?? '…' }}</template>
-        <template #option="{ option }">@{{ option.username }}</template>
-      </Select>
+      <AccountPicker />
       <Select v-model="type" :options="PRODUCT_TYPES" option-label="label" option-value="value" placeholder="All formats" />
       <Select v-model="cacheFilter" :options="CACHE_FILTERS" option-label="label" option-value="value"
         placeholder="Any media" show-clear />
