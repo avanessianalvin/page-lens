@@ -5,6 +5,7 @@ import Badge from 'primevue/badge'
 import Button from 'primevue/button'
 import Toast from 'primevue/toast'
 import ConfirmDialog from 'primevue/confirmdialog'
+import logo from '@/assets/logo.png'
 import { useAlertsStore } from '@/stores/alerts'
 import { useSessionStore } from '@/stores/session'
 import { useThemeStore } from '@/stores/theme'
@@ -27,7 +28,7 @@ async function logout() {
   <ConfirmDialog :style="{ width: '30rem', maxWidth: '92vw' }" />
   <header v-if="session.authenticated" class="pl-header">
     <div class="pl-header-inner">
-      <RouterLink to="/overview" class="pl-brand"><i class="pi pi-chart-bar" /> PageLens</RouterLink>
+      <RouterLink to="/overview" class="pl-brand"><img :src="logo" alt="" class="pl-brand-logo" /> PageLens</RouterLink>
       <nav>
         <RouterLink to="/overview">Overview</RouterLink>
         <RouterLink to="/posts">Posts</RouterLink>
@@ -65,10 +66,17 @@ async function logout() {
   gap: 1.5rem;
 }
 .pl-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
   font-weight: 700;
   font-size: 1.1rem;
   color: var(--p-primary-color);
   text-decoration: none;
+}
+.pl-brand-logo {
+  width: 30px;
+  height: 30px;
 }
 nav {
   display: flex;

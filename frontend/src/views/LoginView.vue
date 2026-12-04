@@ -6,6 +6,7 @@ import InputText from 'primevue/inputtext'
 import Password from 'primevue/password'
 import Message from 'primevue/message'
 import { useSessionStore } from '@/stores/session'
+import logo from '@/assets/logo.png'
 
 const session = useSessionStore()
 const router = useRouter()
@@ -37,7 +38,8 @@ async function submit() {
 <template>
   <main class="pl-login">
     <form class="pl-card" @submit.prevent="submit">
-      <h1><i class="pi pi-chart-bar" /> PageLens</h1>
+      <img :src="logo" alt="" class="pl-login-logo" />
+      <h1>PageLens</h1>
       <label for="username">Username</label>
       <InputText id="username" v-model="username" autocomplete="username" fluid />
       <label for="password">Password</label>
@@ -61,10 +63,17 @@ form {
   flex-direction: column;
   gap: 0.6rem;
 }
+.pl-login-logo {
+  display: block;
+  width: 96px;
+  height: 96px;
+  margin: 0 auto 0.25rem;
+}
 h1 {
   margin: 0 0 0.5rem;
   font-size: 1.4rem;
   color: var(--p-primary-color);
+  text-align: center;
 }
 label {
   font-size: 0.85rem;
