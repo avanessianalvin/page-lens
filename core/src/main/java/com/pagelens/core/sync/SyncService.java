@@ -10,6 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -159,6 +160,18 @@ public class SyncService {
         }
     }
 
+    /**
+     * Asks the account's running sync to stop after the step it is on (one post, one day, one media download).
+     * Works whichever process runs it. Returns the run id, or empty if nothing is running. Windsor syncs can't be
+     * stopped part-way (they are a few calls); they finish normally.
+     */
+    public Optional<Long> requestStop(long accountId, Trigger by) {
+        Optional<Long> runId = runs.requestStop(accountId, clock.instant().minus(STALE_RUN),
+                by.name().toLowerCase(java.util.Locale.ROOT));
+        runId.ifPresent(id -> log.info("Stop requested for sync run {} ({})", id, by));
+        return runId;
+    }
+
     /** Cleans up runs left RUNNING by a process that died. */
     public int failStaleRuns() {
         return runs.failStale(clock.instant().minus(STALE_RUN));
@@ -183,6 +196,8 @@ public class SyncService {
         int items;
         final List<String> errors = new ArrayList<>();
         boolean aborted;
+        /** Who asked this run to stop (ui, mcp); null while it runs on. */
+        String stoppedBy;
 
         Run(long runId, Account account, AccountRef ref) {
             this.runId = runId;
@@ -192,12 +207,14 @@ public class SyncService {
 
         /** Runs one step; classifies failures. Returns false if the run must stop. */
         boolean step(String name, Runnable body) {
-            if (aborted) {
+            if (aborted || stopRequested()) {
                 return false;
             }
             try {
                 body.run();
                 return true;
+            } catch (StopRequested e) {
+                return false;
             } catch (GraphApiException e) {
                 if (e.kind() == Kind.TOKEN_INVALID) {
                     tokens.markInvalid(account.id(), e.getMessage());
@@ -212,7 +229,29 @@ public class SyncService {
                 errors.add(name + ": " + e.getClass().getSimpleName() + ": " + e.getMessage());
                 log.error("Sync step {} failed for @{}", name, account.username(), e);
             }
-            return !aborted;
+            return !aborted && stoppedBy == null;
+        }
+
+        /**
+         * True once someone asked this run to stop (checked in the database, so a stop from the other process
+         * counts). Per-post refreshes (runId -1) can't be stopped. A failed check means "keep going".
+         */
+        boolean stopRequested() {
+            if (stoppedBy != null) {
+                return true;
+            }
+            if (runId < 0) {
+                return false;
+            }
+            try {
+                runs.stopRequestedBy(runId).ifPresent(by -> {
+                    stoppedBy = by;
+                    log.info("Sync for @{} stopping on request ({})", account.username(), by);
+                });
+            } catch (RuntimeException e) {
+                log.debug("Could not check for a stop request: {}", e.getMessage());
+            }
+            return stoppedBy != null;
         }
 
         /** Live progress for the dashboard; never fails the sync. */
@@ -264,18 +303,40 @@ public class SyncService {
             run.aborted = true;
             log.error("Sync {} for @{} crashed", job, account.username(), e);
         }
-        Status status = run.aborted ? Status.FAILED : run.errors.isEmpty() ? Status.SUCCEEDED : Status.PARTIAL;
+        Status status = run.aborted ? Status.FAILED
+                : run.stoppedBy != null ? Status.STOPPED
+                : run.errors.isEmpty() ? Status.SUCCEEDED : Status.PARTIAL;
+        if (status == Status.STOPPED) {
+            run.errors.addFirst(stopMessage(runId, run.stoppedBy));
+        }
         if (job == JobType.STORIES && storiesUnsupported.contains(account.id()) && run.errors.isEmpty()) {
             status = Status.SKIPPED;
         }
         String error = run.errors.isEmpty() ? null : truncate(String.join("\n", run.errors), 4000);
         runs.finish(runId, status, run.items, error);
-        if (job != JobType.STORIES && status != Status.FAILED) {
+        if (job != JobType.STORIES && status != Status.FAILED && status != Status.STOPPED) {
             accounts.touchSynced(account.id(), clock.instant());
         }
         log.info("Sync {} for @{} finished: {} ({} items, {} ms)", job, account.username(), status, run.items,
                 Duration.between(started, clock.instant()).toMillis());
         return status;
+    }
+
+    /** "Stopped from the dashboard during comments at 120/272." */
+    private String stopMessage(long runId, String by) {
+        String who = "mcp".equals(by) ? "by Claude (MCP)" : "from the dashboard";
+        String where = runs.find(runId).filter(r -> r.progressPhase() != null)
+                .map(r -> " during " + r.progressPhase() + (r.progressTotal() == null ? ""
+                        : " at " + r.progressDone() + "/" + r.progressTotal()))
+                .orElse("");
+        return "Stopped " + who + where + "; everything fetched until then is kept.";
+    }
+
+    /** Thrown from a progress callback inside a step when a stop was requested; ends that step quietly. */
+    private static final class StopRequested extends RuntimeException {
+        StopRequested() {
+            super("stop requested", null, false, false);
+        }
     }
 
     private Status executeWindsor(long runId, Account account, JobType job, Instant started) {
@@ -437,7 +498,12 @@ public class SyncService {
         }
         run.step("media-cache", () -> {
             MediaCacheService.Outcome o = mediaCache.cacheAccount(run.ref, run.account.id(), storiesOnly,
-                    (done, total) -> run.progress("media-cache", done, total));
+                    (done, total) -> {
+                        run.progress("media-cache", done, total);
+                        if (run.stopRequested()) {
+                            throw new StopRequested(); // leaves the download loop after this post
+                        }
+                    });
             run.items += o.cached();
             o.warnings().forEach(w -> log.warn("Media cache for @{}: {}", run.account.username(), w));
             if (!o.errors().isEmpty()) {

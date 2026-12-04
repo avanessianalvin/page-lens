@@ -254,6 +254,10 @@ class PageLensWebApplicationTest {
 
         assertThat(mvc.get().uri("/api/sync-runs").with(OWNER)).bodyJson()
                 .extractingPath("$[0].status").isEqualTo("SUCCEEDED");
+        // Stop: nothing is running now, so nothing to stop; unknown account 404.
+        assertThat(mvc.post().uri("/api/accounts/" + id + "/sync/stop").with(OWNER).with(csrf())).hasStatusOk()
+                .bodyJson().extractingPath("$.stopping").isEqualTo(false);
+        assertThat(mvc.post().uri("/api/accounts/999999/sync/stop").with(OWNER).with(csrf())).hasStatus(404);
         var calls = mvc.get().uri("/api/logs/api-calls?limit=500").with(OWNER).exchange();
         assertThat(calls).hasStatusOk();
         assertThat(calls).body().asString().contains("access_token=***").doesNotContain("TEST-TOKEN-123");

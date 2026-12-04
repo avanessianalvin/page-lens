@@ -12,7 +12,7 @@ import { useUsageStore } from '@/stores/usage'
 import UsageBar from '@/components/UsageBar.vue'
 import LineChart from '@/components/charts/LineChart.vue'
 import { useAccountsStore } from '@/stores/accounts'
-import { formatDate, formatDateTime, formatDelta, formatNumber, formatRate, pctChange, relativeDays } from '@/format'
+import { formatDate, formatDateTime, formatDelta, formatNumber, formatRate, pctChange, relativeDays, runSeverity } from '@/format'
 
 const store = useAccountsStore()
 const alerts = useAlertsStore()
@@ -116,7 +116,7 @@ onMounted(async () => {
           <div class="label">Last sync</div>
           <div class="value pl-value-sm" :title="formatDateTime(overview.account?.lastSyncedAt)">{{ relativeDays(overview.account?.lastSyncedAt) }}</div>
           <div>
-            <Tag v-if="overview.lastRun" :value="overview.lastRun.status" :severity="overview.lastRun.status === 'SUCCEEDED' ? 'success' : overview.lastRun.status === 'FAILED' ? 'danger' : 'warn'" />
+            <Tag v-if="overview.lastRun" :value="overview.lastRun.status" :severity="runSeverity(overview.lastRun.status)" />
             <Tag v-if="overview.token?.expiringSoon" value="token expiring" severity="warn" class="pl-ml" />
           </div>
         </div>

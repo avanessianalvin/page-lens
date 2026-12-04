@@ -12,7 +12,7 @@ import Tag from 'primevue/tag'
 import ToggleSwitch from 'primevue/toggleswitch'
 import { useToast } from 'primevue/usetoast'
 import { api, call, type Schemas } from '@/api/client'
-import { formatDateTime } from '@/format'
+import { formatDateTime, runSeverity } from '@/format'
 
 type TabKey = 'app' | 'api' | 'audit' | 'sync'
 
@@ -150,7 +150,7 @@ onUnmounted(() => window.clearInterval(timer))
       <Column field="jobType" header="Job" style="width: 90px" />
       <Column field="triggeredBy" header="By" style="width: 90px" />
       <Column header="Status" style="width: 110px">
-        <template #body="{ data }"><Tag :value="data.status" :severity="data.status === 'SUCCEEDED' ? 'success' : data.status === 'RUNNING' ? 'info' : data.status === 'FAILED' ? 'danger' : 'warn'" /></template>
+        <template #body="{ data }"><Tag :value="data.status" :severity="runSeverity(data.status)" /></template>
       </Column>
       <Column field="itemsFetched" header="Items" class="pl-num" style="width: 70px" />
       <Column header="Errors"><template #body="{ data }"><span class="pl-text pl-small">{{ data.errorMessage }}</span></template></Column>

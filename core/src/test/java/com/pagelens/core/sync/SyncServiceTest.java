@@ -194,6 +194,35 @@ class SyncServiceTest {
     }
 
     @Test
+    void aRunningSyncStopsAfterTheCurrentPostWhenAsked() {
+        stubInstagramAccount();
+        long id = connectInstagram();
+        assertThat(sync.run(id, JobType.FULL, Trigger.UI)).isEqualTo(Status.SUCCEEDED);
+        assertThat(sync.requestStop(id, Trigger.UI)).isEmpty(); // nothing running
+        jdbc.sql("UPDATE media SET last_comments_at = NULL, comments_count = NULL").update();
+
+        // The first comments request asks for a stop (as the Stop button would, mid-run): no second post is read.
+        java.util.concurrent.atomic.AtomicReference<java.util.Optional<Long>> asked = new java.util.concurrent.atomic.AtomicReference<>();
+        for (String post : new String[] {"18000000000000001", "18000000000000002", "18000000000000003"}) {
+            fake.on("GET", "/v27.0/" + post + "/comments", r -> {
+                asked.compareAndSet(null, sync.requestStop(id, Trigger.UI));
+                return Response.json("{\"data\":[]}");
+            });
+        }
+        int before = fake.requests().size();
+        assertThat(sync.run(id, JobType.COMMENTS, Trigger.UI)).isEqualTo(Status.STOPPED);
+
+        assertThat(asked.get()).isPresent();
+        assertThat(fake.requests().size() - before).isEqualTo(1);
+        var run = syncRuns.recent(id, 1).getFirst();
+        assertThat(run.id()).isEqualTo(asked.get().orElseThrow());
+        assertThat(run.status()).isEqualTo("STOPPED");
+        assertThat(run.stopRequestedAt()).isNotNull();
+        assertThat(run.errorMessage()).startsWith("Stopped from the dashboard during comments at 1/3");
+        assertThat(sync.requestStop(id, Trigger.MCP)).isEmpty(); // finished runs can't be stopped again
+    }
+
+    @Test
     void progressIsReadBackAndOnlyWrittenWhileRunning() {
         stubInstagramAccount();
         long id = connectInstagram();

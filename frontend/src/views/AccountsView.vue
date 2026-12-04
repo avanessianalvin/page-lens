@@ -16,7 +16,7 @@ import { useAccountsStore } from '@/stores/accounts'
 import { useAlertsStore } from '@/stores/alerts'
 import { useUsageStore } from '@/stores/usage'
 import UsageBar from '@/components/UsageBar.vue'
-import { formatDateTime, formatNumber, relativeDays } from '@/format'
+import { formatDateTime, formatNumber, relativeDays, runSeverity } from '@/format'
 
 type LoginType = 'INSTAGRAM_LOGIN' | 'FACEBOOK_LOGIN'
 
@@ -80,6 +80,34 @@ function runningRun(accountId?: number) {
   return runs.value.find((r) => r.accountId === accountId && r.status === 'RUNNING')
 }
 
+/** Accounts whose Stop was clicked, until their run finishes (the run row also says so: stopRequestedAt). */
+const stopping = ref(new Set<number>())
+
+function isStopping(accountId?: number) {
+  const r = runningRun(accountId)
+  return r != null && (r.stopRequestedAt != null || stopping.value.has(accountId!))
+}
+
+/** Stop replaces Sync now once the run is in the list (Windsor syncs are a few calls and can't be stopped). */
+function canStop(account?: Schemas['Account']) {
+  return runningRun(account?.id) != null && account?.loginType !== 'WINDSOR'
+}
+
+async function stopSync(account: Schemas['Account']) {
+  const id = account.id!
+  stopping.value.add(id)
+  try {
+    const r = await call(api.POST('/api/accounts/{id}/sync/stop', { params: { path: { id } } }))
+    toast.add(r.stopping
+      ? { severity: 'info', summary: 'Stopping after the current post', life: 3000 }
+      : { severity: 'info', summary: 'The sync had already finished', life: 3000 })
+    await loadRuns()
+  } catch (e) {
+    stopping.value.delete(id)
+    toast.add({ severity: 'error', summary: 'Could not stop the sync', detail: String(e), life: 6000 })
+  }
+}
+
 function isSyncing(accountId?: number) {
   return accountId != null && (starting.value.has(accountId) || runningRun(accountId) != null)
 }
@@ -110,6 +138,9 @@ async function loadRuns() {
   runs.value = await call(api.GET('/api/sync-runs', { params: { query: { limit: 20 } } }))
   for (const id of [...starting.value]) {
     if (runningRun(id) || latestRun(id)?.status !== 'RUNNING') starting.value.delete(id)
+  }
+  for (const id of [...stopping.value]) {
+    if (!runningRun(id)) stopping.value.delete(id)
   }
 }
 
@@ -279,9 +310,6 @@ function tokenSeverity(t?: Schemas['TokenHealth']) {
   return t.expiringSoon || t.status === 'EXPIRING' ? 'warn' : 'success'
 }
 
-function runSeverity(status?: string) {
-  return status === 'SUCCEEDED' ? 'success' : status === 'RUNNING' ? 'info' : status === 'PARTIAL' || status === 'SKIPPED' ? 'warn' : 'danger'
-}
 
 onMounted(async () => {
   options.value = await call(api.GET('/api/accounts/connect-options')).catch(() => null)
@@ -378,7 +406,11 @@ onUnmounted(() => window.clearInterval(poll))
         </Message>
       </div>
       <div class="pl-account-actions">
-        <Button :label="isSyncing(item.account?.id) ? 'Syncing…' : 'Sync now'" icon="pi pi-refresh" size="small"
+        <Button v-if="canStop(item.account)" v-tooltip.top="'Stop after the current post; what was fetched is kept'"
+          :label="isStopping(item.account?.id) ? 'Stopping…' : 'Stop'" icon="pi pi-stop-circle" size="small"
+          severity="danger" outlined :loading="isStopping(item.account?.id)" :disabled="isStopping(item.account?.id)"
+          @click="stopSync(item.account!)" />
+        <Button v-else :label="isSyncing(item.account?.id) ? 'Syncing…' : 'Sync now'" icon="pi pi-refresh" size="small"
           :loading="isSyncing(item.account?.id)"
           :disabled="isSyncing(item.account?.id) || item.account?.status !== 'ACTIVE' || item.account?.loginType === 'IMPORT'"
           :title="item.account?.loginType === 'IMPORT' ? 'Imported accounts are updated by importing a new CSV' : ''"

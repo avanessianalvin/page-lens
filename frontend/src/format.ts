@@ -80,3 +80,15 @@ export const SORT_FIELDS = [
   { label: 'Follows', value: 'follows' },
   { label: 'Interactions', value: 'total_interactions' },
 ]
+
+/** Tag colour of a sync run status. STOPPED (ended early on request) is neutral, not a problem. */
+export function runSeverity(status?: string | null) {
+  switch (status) {
+    case 'SUCCEEDED': return 'success'
+    case 'RUNNING': return 'info'
+    case 'STOPPED': return 'secondary'
+    case 'PARTIAL':
+    case 'SKIPPED': return 'warn'
+    default: return 'danger'
+  }
+}

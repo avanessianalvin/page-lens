@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Function;
 
 import org.slf4j.Logger;
@@ -229,6 +230,14 @@ public class PageLensTools {
                             + "that has any (up to 500). INSIGHTS and COMMENTS make one call per post.")
                     .annotations(new ToolAnnotations(null, false, false, false, true, null))
                     .build(), (exchange, req) -> call("sync_now", req.arguments(), this::syncNow)));
+            tools.add(new SyncToolSpecification(Tool.builder("stop_sync", new ToolArgs.Schema().account().build())
+                    .title("Stop sync")
+                    .description("Stops the account's running sync (any job, started by anyone) after the post it is "
+                            + "on; the run ends as STOPPED and what was fetched until then is kept. Use it when a "
+                            + "sync you started is not needed any more. Starting the same job again later continues "
+                            + "with the posts it had not reached.")
+                    .annotations(new ToolAnnotations(null, false, false, true, false, null))
+                    .build(), (exchange, req) -> call("stop_sync", req.arguments(), this::stopSync)));
         }
         return tools;
     }
@@ -579,6 +588,16 @@ public class PageLensTools {
                 "Call get_sync_status in a minute or two; a first full sync can take several minutes.");
     }
 
+    private Object stopSync(ToolArgs a) {
+        Account acc = analysis.resolveAccount(a.str("account"));
+        Optional<Long> runId = sync.requestStop(acc.id(), SyncService.Trigger.MCP);
+        audit.record(Actor.MCP, "sync.stop", "@" + acc.username(), runId.map(id -> "run " + id).orElse(null), false,
+                runId.isPresent() ? "ok" : "not_running");
+        return runId.<Object>map(id -> Map.of("stopping", true, "runId", id, "next",
+                        "It stops after the current post; get_sync_status then shows status STOPPED."))
+                .orElse(Map.of("stopping", false, "reason", "No sync is running for @" + acc.username()));
+    }
+
     // ------------------------------------------------------------------------------------------ plumbing
 
     private static Map<String, Object> period(Range r, McpViews v) {
@@ -596,6 +615,9 @@ public class PageLensTools {
         m.put("finishedAt", v.time(r.finishedAt()));
         m.put("itemsFetched", r.itemsFetched());
         m.put("errors", r.errorMessage());
+        if (r.stopRequestedAt() != null && "RUNNING".equals(r.status())) {
+            m.put("stopping", true);
+        }
         return m;
     }
 

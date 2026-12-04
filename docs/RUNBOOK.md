@@ -41,7 +41,8 @@ The dashboard listens on `http://127.0.0.1:8080` only. Only app-web runs schedul
 
 ## Syncing
 
-- **Sync now**: Accounts page, or `POST /api/accounts/{id}/sync?job=FULL|BACKFILL|STORIES|INSIGHTS`. One run per account at a time, across processes (409 if one is running). While it runs, the account card shows a progress bar (phase and done/total, from `sync_run.progress_*`).
+- **Sync now**: Accounts page, or `POST /api/accounts/{id}/sync?job=FULL|BACKFILL|STORIES|INSIGHTS|COMMENTS`. One run per account at a time, across processes (409 if one is running). While it runs, the account card shows a progress bar (phase and done/total, from `sync_run.progress_*`).
+- **Stop**: while a sync runs, Sync now becomes **Stop** (`POST /api/accounts/{id}/sync/stop`; MCP `stop_sync`). It sets `sync_run.stop_requested_at`; the process running the sync checks it before each step (one post, one day, one media download) and ends the run as `STOPPED`, keeping what it fetched (`error_message` says who stopped it and where). It works for any job and either process; a STOPPED run doesn't count as a sync for "last synced". Running INSIGHTS or COMMENTS again continues with the posts least recently updated. Windsor syncs can't be stopped part-way.
 - **FULL** (scheduled, `PAGELENS_SYNC_CRON`): profile + follower snapshot, new posts, insights for posts < 7 days (and up to 25 stale older posts), comments for posts < 14 days, the last 3 days of account metrics, audience once a day.
 - **BACKFILL**: every post Meta returns (max 10K), insights for up to 500 posts without any, 90 days of account metrics. A new account's first FULL sync behaves like this automatically.
 - **INSIGHTS** (Accounts → **Refresh insights**): insights of every post, up to 500 per run, least recently refreshed first; nothing else. Use it after adding a metric to `instagram-metrics.yml`, since FULL only refreshes recent posts plus 25 stale older ones.
@@ -72,7 +73,7 @@ The dashboard listens on `http://127.0.0.1:8080` only. Only app-web runs schedul
 
 ## MCP server
 
-- **Tools:** 14 read tools plus `sync_now` (and 4 write tools when enabled, see below). Read tools answer from the local database only and never call Instagram. `sync_now` starts a background sync inside the MCP process (`triggered_by = mcp`, audited as `sync.start`). If Claude closes the session mid-sync, the run is abandoned and later marked `FAILED`.
+- **Tools:** 14 read tools plus `sync_now` and `stop_sync` (and 4 write tools when enabled, see below). Read tools answer from the local database only and never call Instagram. `sync_now` starts a background sync inside the MCP process (`triggered_by = mcp`, audited as `sync.start`); `stop_sync` stops any running sync of the account (audited as `sync.stop`). If Claude closes the session mid-sync, the run is abandoned and later marked `FAILED`.
 - **Resources and prompts:** resources `pagelens://glossary/metrics` and `pagelens://accounts`; prompts `weekly_performance_review` and `visual_analysis` (arguments `account`, `period`, `metric`, `count` 1-5: compares how the top and bottom posts look using `get_post_media`, then relates visual features to the metric).
 - **Logs:** every tool call is logged as `MCP tool <name> ok in N ms` with its own `mcp-…` correlation id, in the shared `app.log` and on stderr. Claude Desktop also keeps the server's stderr in its own MCP log (Settings → Developer).
 - **Manual check** without Claude: pipe JSON-RPC lines into the launcher and read stdout. Every stdout line must be a JSON-RPC message:

@@ -260,6 +260,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/accounts/{id}/sync/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["stopSync"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/accounts/{id}/purge": {
         parameters: {
             query?: never;
@@ -1035,6 +1051,11 @@ export interface components {
             /** Format: int64 */
             runId?: number;
         };
+        SyncStop: {
+            stopping?: boolean;
+            /** Format: int64 */
+            runId?: number;
+        };
         SyncAllResult: {
             started?: {
                 [key: string]: unknown;
@@ -1143,6 +1164,8 @@ export interface components {
             progressDone?: number;
             /** Format: int32 */
             progressTotal?: number;
+            /** Format: date-time */
+            stopRequestedAt?: string;
         };
         SourcesStatus: {
             windsorConfigured?: boolean;
@@ -2100,6 +2123,28 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["SyncStarted"];
+                };
+            };
+        };
+    };
+    stopSync: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SyncStop"];
                 };
             };
         };

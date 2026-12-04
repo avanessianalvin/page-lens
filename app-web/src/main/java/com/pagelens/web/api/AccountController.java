@@ -63,6 +63,10 @@ public class AccountController {
         }
     }
 
+    /** stopping: a running sync was asked to stop (runId); false if none was running. */
+    public record SyncStop(boolean stopping, Long runId) {
+    }
+
     public record SyncStarted(long runId) {
     }
 
@@ -130,5 +134,13 @@ public class AccountController {
                                                @RequestParam(defaultValue = "FULL") JobType job) {
         accounts.findById(id).orElseThrow(() -> new NotFoundException("Account " + id));
         return ResponseEntity.accepted().body(new SyncStarted(sync.startAsync(id, job, Trigger.UI)));
+    }
+
+    /** Asks the account's running sync to stop after its current step; it then ends as STOPPED. */
+    @PostMapping("/{id}/sync/stop")
+    public SyncStop stopSync(@PathVariable long id) {
+        accounts.findById(id).orElseThrow(() -> new NotFoundException("Account " + id));
+        return sync.requestStop(id, Trigger.UI).map(runId -> new SyncStop(true, runId))
+                .orElse(new SyncStop(false, null));
     }
 }

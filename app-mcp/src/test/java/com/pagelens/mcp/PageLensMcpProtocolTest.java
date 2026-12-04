@@ -120,7 +120,7 @@ class PageLensMcpProtocolTest {
         java.util.List<String> names = new java.util.ArrayList<>();
         for (int i = 0; i < tools.size(); i++) {
             names.add(tools.get(i).path("name").asString());
-            if (!tools.get(i).path("name").asString().equals("sync_now")) {
+            if (!java.util.Set.of("sync_now", "stop_sync").contains(tools.get(i).path("name").asString())) {
                 assertThat(tools.get(i).path("annotations").path("readOnlyHint").asBoolean()).isTrue();
             }
             assertThat(tools.get(i).path("description").asString()).hasSizeGreaterThan(40);
@@ -128,7 +128,7 @@ class PageLensMcpProtocolTest {
         assertThat(names).containsExactlyInAnyOrder("list_accounts", "get_account_overview", "list_posts",
                 "get_post_details", "get_post_comments", "get_top_posts", "get_bottom_posts", "compare_formats",
                 "get_best_posting_times", "get_audience_breakdown", "get_follower_growth", "get_caption_stats",
-                "get_sync_status", "get_post_media", "sync_now");
+                "get_sync_status", "get_post_media", "sync_now", "stop_sync");
     }
 
     @Test
@@ -211,6 +211,13 @@ class PageLensMcpProtocolTest {
                 .query(String.class).single()).isEqualTo("mcp");
         assertThat(jdbc.sql("SELECT actor || ':' || action FROM audit_log WHERE action = 'sync.start'")
                 .query(String.class).single()).isEqualTo("mcp:sync.start");
+
+        // Nothing is running any more: stop_sync says so, and is audited too.
+        JsonNode stop = callTool("stop_sync", "{}");
+        assertThat(stop.path("stopping").asBoolean()).isFalse();
+        assertThat(stop.path("reason").asString()).contains("No sync is running");
+        assertThat(jdbc.sql("SELECT outcome FROM audit_log WHERE action = 'sync.stop'").query(String.class).single())
+                .isEqualTo("not_running");
     }
 
     @Test

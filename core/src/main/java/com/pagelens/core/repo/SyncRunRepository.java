@@ -16,12 +16,14 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class SyncRunRepository {
 
-    public enum Status { RUNNING, SUCCEEDED, PARTIAL, FAILED, SKIPPED }
+    /** STOPPED: ended early on request (dashboard or MCP); what was fetched until then is kept. */
+    public enum Status { RUNNING, SUCCEEDED, PARTIAL, FAILED, SKIPPED, STOPPED }
 
     public record SyncRun(long id, Long accountId, String accountUsername, String jobType, String triggeredBy,
                           String correlationId, Instant startedAt, Instant finishedAt, String status,
                           int itemsFetched, String errorMessage,
-                          String progressPhase, Integer progressDone, Integer progressTotal) {
+                          String progressPhase, Integer progressDone, Integer progressTotal,
+                          Instant stopRequestedAt) {
     }
 
     private final JdbcClient jdbc;
@@ -65,6 +67,27 @@ public class SyncRunRepository {
                         WHERE id = :id AND status = 'RUNNING'
                         """)
                 .param("phase", phase).param("done", done).param("total", total).param("id", runId).update();
+    }
+
+    /**
+     * Asks the account's running sync (started after {@code staleBefore}) to stop at its next step. Returns its run
+     * id, or empty if none is running. Asking twice keeps the first request.
+     */
+    public java.util.Optional<Long> requestStop(long accountId, Instant staleBefore, String by) {
+        return jdbc.sql("""
+                        UPDATE sync_run SET stop_requested_at = COALESCE(stop_requested_at, CURRENT_TIMESTAMP),
+                            stop_requested_by = COALESCE(stop_requested_by, :by)
+                        WHERE account_id = :acc AND status = 'RUNNING' AND started_at > :stale
+                        RETURNING id
+                        """)
+                .param("acc", accountId).param("stale", ts(staleBefore)).param("by", by)
+                .query(Long.class).optional();
+    }
+
+    /** Who asked this run to stop (ui, mcp), or empty if nobody did. */
+    public java.util.Optional<String> stopRequestedBy(long runId) {
+        return jdbc.sql("SELECT stop_requested_by FROM sync_run WHERE id = :id AND stop_requested_at IS NOT NULL")
+                .param("id", runId).query(String.class).optional();
     }
 
     /** Marks RUNNING rows older than {@code staleBefore} as FAILED (process died mid-run). */
@@ -120,6 +143,6 @@ public class SyncRunRepository {
                 rs.getString("triggered_by"), rs.getString("correlation_id"), instant(rs, "started_at"),
                 instant(rs, "finished_at"), rs.getString("status"), rs.getInt("items_fetched"),
                 rs.getString("error_message"), rs.getString("progress_phase"), integer(rs, "progress_done"),
-                integer(rs, "progress_total"));
+                integer(rs, "progress_total"), instant(rs, "stop_requested_at"));
     }
 }
