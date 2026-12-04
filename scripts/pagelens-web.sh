@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# Starts the PageLens dashboard, REST API and scheduler (app-web) on http://127.0.0.1:8080.
+# Starts the PageLens dashboard, REST API and scheduler (app-web) on http://127.0.0.1:8015.
 # Java: set PAGELENS_JAVA to a JDK 21+ java binary, else JAVA_HOME is used (must also be 21+).
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 : "${PAGELENS_ENV_FILE:=$ROOT/.env}"

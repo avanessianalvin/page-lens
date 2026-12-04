@@ -51,7 +51,7 @@ pagelens:
     # Instagram Login (graph.instagram.com) uses the separate "Instagram app" id/secret.
     instagram-app-id: ${META_INSTAGRAM_APP_ID:}
     instagram-app-secret: ${META_INSTAGRAM_APP_SECRET:}
-    redirect-uri: ${PAGELENS_OAUTH_REDIRECT_URI:http://localhost:8080/auth/callback}
+    redirect-uri: ${PAGELENS_OAUTH_REDIRECT_URI:http://localhost:8015/auth/callback}
     # Overridable for tests (fake Graph API server). Do not change in normal use.
     endpoints:
       graph-instagram: https://graph.instagram.com

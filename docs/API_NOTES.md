@@ -296,7 +296,7 @@ Sources, read 2026-12-04 (Graph API v27.0, "The latest version is: v27.0"): the 
 - [ ] Error returned when `media_publish` is called for a container that is already `PUBLISHED`.
 - [ ] Whether Instagram Login supports resumable (local file) upload. Its Upload Media page was missing; PageLens allows local upload only for Facebook Login.
 
-- [ ] Whether Instagram Login and Facebook Login accept `http://localhost:8080/auth/callback`. Fallback: paste a dashboard-generated token. (Still open: the first account, 2026-12-03, was connected with a pasted Graph API Explorer token.)
+- [ ] Whether Instagram Login and Facebook Login accept `http://localhost:8015/auth/callback`. Fallback: paste a dashboard-generated token. (Still open: the first account, 2026-12-03, was connected with a pasted Graph API Explorer token.)
 - [ ] Media fields, media insights and comments on real posts. The first live account has had 3 posts since 2026-12-03 (photo, story, Reel); the metrics themselves are still to be reviewed.
 - [ ] `children{…}` field expansion on a real carousel (media cache).
 - [ ] What `media_url` looks like for a Reel with copyrighted music (expect: omitted, cover only).

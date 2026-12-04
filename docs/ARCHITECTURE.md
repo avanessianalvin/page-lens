@@ -27,7 +27,7 @@ A high-level map of PageLens: what the parts are, how they relate, and two commo
  │ login, OAuth callback   │    │ tools Claude calls:     │
  │ scheduled syncs         │    │ list_posts, analysis…   │
  │ serves the Vue UI       │    │ reads the DB only       │
- │ http://127.0.0.1:8080   │    │ (except sync_now/writes)│
+ │ http://127.0.0.1:8015   │    │ (except sync_now/writes)│
  └──────────▲──────────────┘    └──────────▲──────────────┘
             │ browser                      │ started by Claude Desktop
          You (Vue dashboard)            Claude

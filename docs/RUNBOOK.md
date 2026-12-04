@@ -20,7 +20,7 @@ Integration tests start a throwaway `postgres:17-alpine` container and a fake Gr
 
 ```
 cd frontend
-npm run dev        # http://localhost:5173 with hot reload; proxies /api, /auth, /actuator to :8080
+npm run dev        # http://localhost:5173 with hot reload; proxies /api, /auth, /actuator to :8015
 npm run build      # type-check + build into app-web/src/main/resources/static (git-ignored)
 npm run gen:api    # regenerate src/api/schema.d.ts from app-web/target/openapi.json
 ```
@@ -31,13 +31,13 @@ npm run gen:api    # regenerate src/api/schema.d.ts from app-web/target/openapi.
 
 | What | Start | Stop |
 |---|---|---|
-| Dashboard / REST API / scheduler / backups | `scripts/pagelens-web.cmd` or `scripts/pagelens-web.sh` (or `java -jar app-web/target/pagelens-web.jar`). Rebuild the frontend first if it changed. | Ctrl+C |
+| Dashboard / REST API / scheduler / backups | `PageLens.bat` (Windows, double-click: starts it and opens the browser once it's up; if it's already running, only opens the browser), `scripts/pagelens-web.cmd` or `scripts/pagelens-web.sh` (or `java -jar app-web/target/pagelens-web.jar`). Rebuild the frontend first if it changed. | Ctrl+C |
 | MCP server | Launched by Claude (SETUP.md §8). It runs while the Claude session is open. | Claude closes stdin; the server finishes in-flight calls (max 15 s) and exits |
 
-The dashboard listens on `http://127.0.0.1:8080` only. Only app-web runs scheduled syncs. A sync left `RUNNING` by a crashed process is marked `FAILED` after 2 hours.
+The dashboard listens on `http://127.0.0.1:8015` only. Only app-web runs scheduled syncs. A sync left `RUNNING` by a crashed process is marked `FAILED` after 2 hours.
 
-- Health: `curl http://127.0.0.1:8080/actuator/health`
-- API docs (logged in): `http://127.0.0.1:8080/swagger-ui.html`
+- Health: `curl http://127.0.0.1:8015/actuator/health`
+- API docs (logged in): `http://127.0.0.1:8015/swagger-ui.html`
 
 ## Syncing
 
@@ -125,7 +125,7 @@ Every line from one request, sync run or MCP call shares a `correlationId`. HTTP
 Change a log level at runtime (web app):
 
 ```
-curl -X POST http://127.0.0.1:8080/actuator/loggers/com.pagelens -H "Content-Type: application/json" -d '{"configuredLevel":"DEBUG"}'
+curl -X POST http://127.0.0.1:8015/actuator/loggers/com.pagelens -H "Content-Type: application/json" -d '{"configuredLevel":"DEBUG"}'
 ```
 
 The MCP process logs to **stderr and the log files only**. stdout is the MCP protocol channel.

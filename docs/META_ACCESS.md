@@ -35,7 +35,7 @@ Still unknown: whether Meta also checks the location during the OAuth consent st
 
 | When | What | Needs `developers.facebook.com` |
 |---|---|---|
-| Once, at setup | Create the app, add the Instagram product, set permissions, add `http://localhost:8080/auth/callback` as a redirect URI, copy the app ID and secret into `.env` | Yes |
+| Once, at setup | Create the app, add the Instagram product, set permissions, add `http://localhost:8015/auth/callback` as a redirect URI, copy the app ID and secret into `.env` | Yes |
 | Once per Instagram account | Send it an **Instagram tester** invite | Yes, to send it |
 | | Accept the invite (Instagram app → Settings → Apps and websites → Tester invites) | No |
 | Once a year | Meta's **Data Use Checkup**. Meta can restrict the app if it's missed | Yes |

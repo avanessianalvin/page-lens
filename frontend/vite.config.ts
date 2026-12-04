@@ -4,7 +4,7 @@ import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import vueDevTools from 'vite-plugin-vue-devtools'
 
-// Dev: `npm run dev` on http://localhost:5173 proxies API calls to the Spring app on :8080.
+// Dev: `npm run dev` on http://localhost:5173 proxies API calls to the Spring app on :8015.
 // Build: output goes straight into app-web's static resources, so the jar serves the dashboard.
 export default defineConfig({
   plugins: [vue(), vueDevTools()],
@@ -16,9 +16,9 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
-      '/api': 'http://127.0.0.1:8080',
-      '/auth': 'http://127.0.0.1:8080',
-      '/actuator': 'http://127.0.0.1:8080',
+      '/api': 'http://127.0.0.1:8015',
+      '/auth': 'http://127.0.0.1:8015',
+      '/actuator': 'http://127.0.0.1:8015',
     },
   },
   build: {

@@ -60,7 +60,7 @@ These steps connected the first live account, @kafka.kaffee, on 2026-12-02/03. T
     java -jar app-web/target/pagelens-web.jar
     ```
 
-14. **Connect:** open http://127.0.0.1:8080 → Accounts → **Paste a token** → choose **Facebook Login** → paste the Explorer token. The account appears as ACTIVE and the first sync starts by itself. Check it under Logs → Sync runs; the first one took about 1.5 minutes.
+14. **Connect:** open http://127.0.0.1:8015 → Accounts → **Paste a token** → choose **Facebook Login** → paste the Explorer token. The account appears as ACTIVE and the first sync starts by itself. Check it under Logs → Sync runs; the first one took about 1.5 minutes.
 
 ## Alternative: an account whose Page you can't use (system user token)
 

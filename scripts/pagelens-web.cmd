@@ -1,5 +1,5 @@
 @echo off
-rem Starts the PageLens dashboard, REST API and scheduler (app-web) on http://127.0.0.1:8080.
+rem Starts the PageLens dashboard, REST API and scheduler (app-web) on http://127.0.0.1:8015.
 rem Java: set PAGELENS_JAVA to a JDK 21+ java.exe, else JAVA_HOME is used (must also be 21+).
 setlocal
 set "ROOT=%~dp0.."

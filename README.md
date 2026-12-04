@@ -18,7 +18,7 @@ Everything runs on your machine. Tokens are stored encrypted and never leave it.
    cd frontend && npm install && npm run build && cd ..
    ./mvnw -DskipTests package
    ```
-5. Run: `scripts/pagelens-web.cmd` (Windows) or `scripts/pagelens-web.sh`, then open <http://127.0.0.1:8080>.
+5. Run: double-click `PageLens.bat` (Windows: starts PageLens and opens the browser), or `scripts/pagelens-web.cmd` / `scripts/pagelens-web.sh`, then open <http://127.0.0.1:8015>.
 6. Optional: connect Claude (SETUP §8), turn on write actions (SETUP §9), and enable the secrets hook with `git config core.hooksPath .githooks`.
 
 ## Documentation

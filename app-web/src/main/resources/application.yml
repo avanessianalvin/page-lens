@@ -15,7 +15,7 @@ spring:
 server:
   # Dashboard is local-only by owner decision. Do not change without revisiting security (plan section 5).
   address: 127.0.0.1
-  port: ${PAGELENS_WEB_PORT:8080}
+  port: ${PAGELENS_WEB_PORT:8015}
   servlet:
     session:
       timeout: 12h

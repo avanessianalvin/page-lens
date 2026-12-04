@@ -42,7 +42,7 @@ Optional per-machine Spring overrides go in `application-local.yml` at the repo 
 | `PAGELENS_LOG_DIR` | Log directory. Use an absolute path so the MCP process (started by Claude from any directory) writes to the same place. |
 | `PAGELENS_TIME_ZONE` | IANA zone for display and best-time analysis. Empty means this machine's zone. Storage is always UTC. |
 | `PAGELENS_ENV_FILE` | Path to the `.env` file. Default is `.env` in the working directory. Set it to an absolute path for the MCP process. |
-| `PAGELENS_WEB_PORT` | Dashboard port (default 8080). The dashboard binds to 127.0.0.1 only. |
+| `PAGELENS_WEB_PORT` | Dashboard port (default 8015). The dashboard binds to 127.0.0.1 only. |
 | `META_*`, `PAGELENS_ENCRYPTION_KEY` | Meta app credentials and the token encryption key, used from Phase 1 (see below). |
 
 ## 4. Meta developer app
@@ -71,7 +71,7 @@ If `developers.facebook.com` says "not available in this location" (it does from
 5. Under **App roles**, add yourself as an admin. Under the Instagram product, add each Instagram account as an **Instagram tester** and accept the invite in the Instagram app (Settings → Apps and websites → Tester invites).
 6. Stay on **Standard Access**. Meta's docs say Standard Access is enough when the app only serves accounts you own or manage and that have a role on the app. App Review and Business Verification are only needed for Advanced Access, which we don't need.
 7. Add the permissions from the table above. Leave out the publish permissions until Phase 3.
-8. Add the OAuth redirect URI `http://localhost:8080/auth/callback`. *Not yet verified:* Meta's Instagram Login docs only show HTTPS examples. If plain `http://localhost` is rejected, Phase 1 will add a local HTTPS option. See API_NOTES.md.
+8. Add the OAuth redirect URI `http://localhost:8015/auth/callback`. *Not yet verified:* Meta's Instagram Login docs only show HTTPS examples. If plain `http://localhost` is rejected, Phase 1 will add a local HTTPS option. See API_NOTES.md.
 9. Copy the credentials into `.env`. The app ID and secret go in `META_APP_ID` / `META_APP_SECRET`. For Instagram Login, the separate **Instagram app ID / secret** from the Instagram product's settings go in `META_INSTAGRAM_APP_ID` / `META_INSTAGRAM_APP_SECRET`.
 10. Generate the token encryption key and put it in `PAGELENS_ENCRYPTION_KEY`:
     ```
@@ -100,7 +100,7 @@ scripts/pagelens-web.cmd      (Windows; or scripts/pagelens-web.sh. Both run app
 
 The launcher sets `PAGELENS_ENV_FILE`, `PAGELENS_LOG_DIR`, `PAGELENS_BACKUP_DIR` and `PAGELENS_UPLOAD_DIR` relative to the repo, so it works from any folder. It picks Java from `PAGELENS_JAVA`, then `JAVA_HOME` (both must be JDK 21+).
 
-Open <http://127.0.0.1:8080>, log in, and go to **Accounts**:
+Open <http://127.0.0.1:8015>, log in, and go to **Accounts**:
 
 - **Connect with Instagram / Connect with Facebook** runs the OAuth flow. Meta redirects back to `PAGELENS_OAUTH_REDIRECT_URI`, which must exactly match the App Dashboard entry.
 - **Paste a token** is the fallback if Meta rejects the localhost redirect. Generate a token in the App Dashboard (*Instagram → API setup with Instagram business login → Generate token*, valid 60 days) and paste it. Instagram Login tokens are refreshed automatically after that.
@@ -113,7 +113,7 @@ The first sync starts automatically after connecting. It fetches all posts (Meta
 ./mvnw verify            # build + tests (integration tests need Docker)
 ```
 
-`http://127.0.0.1:8080/actuator/health` returns `{"status":"UP"}`. Logged in, it also shows the database status.
+`http://127.0.0.1:8015/actuator/health` returns `{"status":"UP"}`. Logged in, it also shows the database status.
 
 ## 8. Connect Claude (MCP)
 

@@ -25,10 +25,10 @@ The build needs **JDK 21+**. This machine's system `JAVA_HOME` is `C:\Program Fi
 ./mvnw verify                                        # build + all tests
 ./mvnw -pl core test -Dtest=SyncServiceTest          # one class (append #method for one method)
 ./mvnw -pl app-web -am test -Dtest=PageLensWebApplicationTest -Dsurefire.failIfNoSpecifiedTests=false
-java -jar app-web/target/pagelens-web.jar            # dashboard + API on http://127.0.0.1:8080
+java -jar app-web/target/pagelens-web.jar            # dashboard + API on http://127.0.0.1:8015
 scripts/pagelens-mcp.cmd (or .sh)                    # stdio MCP server (app-mcp/target/pagelens-mcp.jar); honours PAGELENS_JAVA
 
-cd frontend && npm run dev                           # Vite on :5173, proxies /api, /auth, /actuator to :8080
+cd frontend && npm run dev                           # Vite on :5173, proxies /api, /auth, /actuator to :8015
 cd frontend && npm run build                         # type-check, then build into app-web/src/main/resources/static
 cd frontend && npm run gen:api                       # regenerate src/api/schema.d.ts from app-web/target/openapi.json
 ```
