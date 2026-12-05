@@ -413,6 +413,39 @@ class PageLensWebApplicationTest {
     }
 
     @Test
+    void mcpPageListsToolsSavesTheOwnersSwitchesAndShowsActivity() {
+        jdbc.sql("DELETE FROM app_setting WHERE setting_key LIKE 'mcp.%'").update();
+        jdbc.sql("DELETE FROM mcp_call").update();
+        jdbc.sql("""
+                INSERT INTO mcp_call (tool, outcome, args_summary, duration_ms) VALUES
+                ('list_posts', 'ok', 'limit=20', 12), ('list_posts', 'invalid', 'sort_by=x', 1)
+                """).update();
+
+        var body = assertThat(mvc.get().uri("/api/mcp").with(OWNER)).hasStatusOk().bodyJson();
+        body.extractingPath("$.tools.length()").isEqualTo(20);
+        body.extractingPath("$.tools[?(@.name == 'list_posts')].calls30d").asArray().containsExactly(2);
+        body.extractingPath("$.tools[?(@.name == 'list_posts')].errors30d").asArray().containsExactly(1);
+        // the MCP server hasn't reported its config yet: write tools stay locked
+        body.extractingPath("$.tools[?(@.name == 'publish_post')].locked").asArray().containsExactly(true);
+        body.extractingPath("$.tools[?(@.name == 'sync_now')].locked").asArray().containsExactly(false);
+        body.extractingPath("$.settings.syncNowPerDay").isEqualTo(5);
+
+        assertThat(mvc.put().uri("/api/mcp/settings").with(OWNER).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"disabledTools\":[\"get_post_media\"],\"maxPostsPerAnswer\":25}")).hasStatusOk().bodyJson()
+                .extractingPath("$.maxPostsPerAnswer").isEqualTo(25);
+        assertThat(mvc.get().uri("/api/mcp").with(OWNER)).bodyJson()
+                .extractingPath("$.tools[?(@.name == 'get_post_media')].enabled").asArray().containsExactly(false);
+        assertThat(mvc.put().uri("/api/mcp/settings").with(OWNER).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"disabledTools\":[\"nope\"]}")).hasStatus(400);
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM audit_log WHERE action = 'mcp.settings'").query(Integer.class).single())
+                .isEqualTo(1);
+
+        assertThat(mvc.get().uri("/api/mcp/activity?outcome=invalid").with(OWNER)).hasStatusOk().bodyJson()
+                .extractingPath("$[*].args").asArray().containsExactly("sort_by=x");
+        jdbc.sql("DELETE FROM app_setting WHERE setting_key LIKE 'mcp.%'").update();
+    }
+
+    @Test
     void opsEndpointsAlertsSettingsExportPurgeAndSyncAll() throws Exception {
         stubInstagramAccount();
         long id = connections.connectWithToken(LoginType.INSTAGRAM_LOGIN, "TEST-TOKEN-123").getFirst().id();

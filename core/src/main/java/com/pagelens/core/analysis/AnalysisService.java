@@ -142,7 +142,12 @@ public class AnalysisService {
 
     /** Resolves an account by id or username (with or without @); with one account connected, blank picks it. */
     public Account resolveAccount(String idOrUsername) {
-        List<Account> all = accounts.findAll();
+        return resolveAccount(idOrUsername, a -> true);
+    }
+
+    /** Like {@link #resolveAccount(String)}, among the accounts {@code visible} accepts (MCP: the owner can hide some). */
+    public Account resolveAccount(String idOrUsername, java.util.function.Predicate<Account> visible) {
+        List<Account> all = accounts.findAll().stream().filter(visible).toList();
         if (idOrUsername == null || idOrUsername.isBlank()) {
             if (all.size() == 1) {
                 return all.getFirst();

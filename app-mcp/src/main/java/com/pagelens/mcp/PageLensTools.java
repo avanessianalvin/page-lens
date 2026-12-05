@@ -22,6 +22,8 @@ import com.pagelens.core.instagram.ApiUsage;
 import com.pagelens.core.instagram.RateLimitGuard;
 import com.pagelens.core.instagram.SecretMasker;
 import com.pagelens.core.logging.CorrelationId;
+import com.pagelens.core.mcp.McpControl;
+import com.pagelens.core.repo.McpCallRepository;
 import com.pagelens.core.media.MediaCacheService;
 import com.pagelens.core.repo.MediaAssetRepository;
 import com.pagelens.core.repo.MediaAssetRepository.Asset;
@@ -76,13 +78,20 @@ public class PageLensTools {
     private final com.pagelens.core.alerts.AlertService alerts;
     private final MediaAssetRepository mediaAssets;
     private final MediaCacheService mediaCache;
+    private final McpControl control;
+    private final McpCallRepository callLog;
+    /** The owner's MCP settings for the call being handled (read once per call, see {@link #call}). */
+    private final ThreadLocal<McpControl.McpSettings> callSettings = new ThreadLocal<>();
 
     public PageLensTools(AnalysisService analysis, AccountRepository accounts, MediaRepository media,
                          InsightRepository insights, CommentRepository comments, AudienceRepository audience,
                          SyncRunRepository runs, TokenService tokens, RateLimitGuard rateLimit, SyncService sync,
                          AuditLogRepository audit, MetricCatalog catalog, McpProperties props,
                          com.pagelens.core.alerts.AlertService alerts,
-                         MediaAssetRepository mediaAssets, MediaCacheService mediaCache) {
+                         MediaAssetRepository mediaAssets, MediaCacheService mediaCache, McpControl control,
+                         McpCallRepository callLog) {
+        this.control = control;
+        this.callLog = callLog;
         this.mediaAssets = mediaAssets;
         this.mediaCache = mediaCache;
         this.analysis = analysis;
@@ -252,7 +261,7 @@ public class PageLensTools {
     private Object listAccounts() {
         List<Map<String, Object>> out = new ArrayList<>();
         McpViews v = views();
-        for (Account a : accounts.findAll()) {
+        for (Account a : visibleAccounts()) {
             TokenService.TokenHealth t = tokens.health(a.id());
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("accountId", a.id());
@@ -272,7 +281,7 @@ public class PageLensTools {
     }
 
     private Object overview(ToolArgs a) {
-        Account acc = analysis.resolveAccount(a.str("account"));
+        Account acc = account(a);
         var o = analysis.overview(acc.id());
         McpViews v = views();
         Map<String, Object> m = new LinkedHashMap<>();
@@ -297,23 +306,29 @@ public class PageLensTools {
     }
 
     private Object listPosts(ToolArgs a) {
-        Account acc = analysis.resolveAccount(a.str("account"));
+        Account acc = account(a);
         String sort = a.str("sort_by") == null ? "posted_at" : a.str("sort_by");
         if (!MediaRepository.SORT_KEYS.contains(sort)) {
             throw new IllegalArgumentException("sort_by must be one of " + MediaRepository.SORT_KEYS);
         }
         Range r = a.str("from") == null && a.str("to") == null ? null : analysis.range(null, a.str("from"), a.str("to"));
-        int limit = a.integer("limit", 20, 1, 100);
+        int requested = a.integer("limit", 20, 1, 100);
+        int limit = capPosts(requested);
         var page = media.query(new PostQuery(acc.id(), r == null ? null : r.from(), r == null ? null : r.to(),
                 a.str("type"), sort, "asc".equalsIgnoreCase(a.str("order")), limit, 0));
         McpViews v = views();
-        return Map.of("account", "@" + acc.username(), "total", page.total(), "returned", page.items().size(),
-                "posts", page.items().stream().map(v::postRow).toList());
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("account", "@" + acc.username());
+        out.put("total", page.total());
+        out.put("returned", page.items().size());
+        noteCap(out, requested, limit);
+        out.put("posts", page.items().stream().map(v::postRow).toList());
+        return out;
     }
 
     private Object postDetails(ToolArgs a) {
-        long id = a.requiredLong("post_id");
-        Post p = media.findPost(id).orElseThrow(() -> new IllegalArgumentException("No post with id " + id));
+        Post p = post(a.requiredLong("post_id"));
+        long id = p.id();
         McpViews v = views();
         PostStat stat = Analytics.stat(p);
         Map<String, Object> m = new LinkedHashMap<>(v.post(stat));
@@ -335,8 +350,8 @@ public class PageLensTools {
 
     /** Cached images of a post as MCP image content, after a short text index of what each image is. */
     private Object postMedia(ToolArgs a) {
-        long id = a.requiredLong("post_id");
-        Post p = media.findPost(id).orElseThrow(() -> new IllegalArgumentException("No post with id " + id));
+        Post p = post(a.requiredLong("post_id"));
+        long id = p.id();
         String include = a.str("include") == null ? "all" : a.str("include").toLowerCase(java.util.Locale.ROOT);
         if (!List.of("all", "covers", "frames").contains(include)) {
             throw new IllegalArgumentException("include must be all, covers or frames");
@@ -414,8 +429,8 @@ public class PageLensTools {
     }
 
     private Object postComments(ToolArgs a) {
-        long id = a.requiredLong("post_id");
-        var post = media.findPost(id).orElseThrow(() -> new IllegalArgumentException("No post with id " + id));
+        var post = post(a.requiredLong("post_id"));
+        long id = post.id();
         McpViews v = views();
         List<Map<String, Object>> threads = new ArrayList<>();
         for (Comment c : comments.threads(id, a.integer("limit", 50, 1, 200))) {
@@ -445,17 +460,26 @@ public class PageLensTools {
     }
 
     private Object ranked(ToolArgs a, boolean bottom) {
-        Account acc = analysis.resolveAccount(a.str("account"));
+        Account acc = account(a);
         Range r = analysis.range(a.str("period"), a.str("from"), a.str("to"));
-        var res = analysis.ranked(acc.id(), Metric.parse(a.str("metric")), a.integer("count", 5, 1, 50), bottom, r);
+        int requested = a.integer("count", 5, 1, 50);
+        int count = capPosts(requested);
+        var res = analysis.ranked(acc.id(), Metric.parse(a.str("metric")), count, bottom, r);
         McpViews v = views();
-        return Map.of("account", "@" + acc.username(), "metric", res.metric().key(), "order", res.order(),
-                "period", period(r, v), "postsInPeriod", res.consideredPosts(), "excludedNoData", res.excludedNoData(),
-                "posts", v.posts(res.posts()));
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("account", "@" + acc.username());
+        out.put("metric", res.metric().key());
+        out.put("order", res.order());
+        out.put("period", period(r, v));
+        out.put("postsInPeriod", res.consideredPosts());
+        out.put("excludedNoData", res.excludedNoData());
+        noteCap(out, requested, count);
+        out.put("posts", v.posts(res.posts()));
+        return out;
     }
 
     private Object formats(ToolArgs a) {
-        Account acc = analysis.resolveAccount(a.str("account"));
+        Account acc = account(a);
         Range r = analysis.range(a.str("period"), a.str("from"), a.str("to"));
         var res = analysis.formats(acc.id(), r);
         return Map.of("account", "@" + acc.username(), "period", period(r, views()), "formats", res.formats(),
@@ -463,7 +487,7 @@ public class PageLensTools {
     }
 
     private Object postingTimes(ToolArgs a) {
-        Account acc = analysis.resolveAccount(a.str("account"));
+        Account acc = account(a);
         Range r = analysis.range(a.str("period"), a.str("from"), a.str("to"));
         String metric = a.str("metric") == null ? "engagement_rate" : a.str("metric");
         var res = analysis.postingTimes(acc.id(), Metric.parse(metric), r);
@@ -482,7 +506,7 @@ public class PageLensTools {
     }
 
     private Object audience(ToolArgs a) {
-        Account acc = analysis.resolveAccount(a.str("account"));
+        Account acc = account(a);
         String dim = a.str("dimension");
         List<String> dims = dim == null ? catalog.demographics().breakdowns() : List.of(dim.toLowerCase());
         int limit = a.integer("limit", 15, 1, 45);
@@ -503,7 +527,7 @@ public class PageLensTools {
     }
 
     private Object growth(ToolArgs a) {
-        Account acc = analysis.resolveAccount(a.str("account"));
+        Account acc = account(a);
         Range r = analysis.range(a.str("period"), a.str("from"), a.str("to"), "last_30_days");
         var g = analysis.growth(acc.id(), r);
         int limit = a.integer("limit", 60, 1, 400);
@@ -515,7 +539,9 @@ public class PageLensTools {
         m.put("endFollowers", g.endFollowers());
         m.put("netChange", g.netChange());
         if ("per_post".equalsIgnoreCase(a.str("mode"))) {
-            m.put("perPost", g.perPost().stream().limit(limit).map(pg -> {
+            int posts = capPosts(limit);
+            noteCap(m, limit, posts);
+            m.put("perPost", g.perPost().stream().limit(posts).map(pg -> {
                 Map<String, Object> row = new LinkedHashMap<>(v.post(pg.post()));
                 row.remove("metrics");
                 row.put("followsFromPost", pg.followsFromPost());
@@ -530,7 +556,7 @@ public class PageLensTools {
     }
 
     private Object captions(ToolArgs a) {
-        Account acc = analysis.resolveAccount(a.str("account"));
+        Account acc = account(a);
         Range r = analysis.range(a.str("period"), a.str("from"), a.str("to"));
         var c = analysis.captions(acc.id(), r);
         return Map.of("account", "@" + acc.username(), "period", period(r, views()), "posts", c.posts(),
@@ -539,8 +565,8 @@ public class PageLensTools {
 
     private Object syncStatus(ToolArgs a) {
         McpViews v = views();
-        Account acc = a.str("account") == null && accounts.findAll().size() != 1 ? null
-                : analysis.resolveAccount(a.str("account"));
+        Account acc = a.str("account") == null && visibleAccounts().size() != 1 ? null : account(a);
+        McpControl.McpSettings s = settings();
         int limit = a.integer("limit", 10, 1, 50);
         Map<String, Object> m = new LinkedHashMap<>();
         if (acc != null) {
@@ -553,9 +579,11 @@ public class PageLensTools {
                     "expiringSoon", t.expiringSoon()));
             rateLimit.current(acc.id()).ifPresent(u -> m.put("rateLimit", usage(u, v)));
         }
-        m.put("runs", runs.recent(acc == null ? null : acc.id(), limit).stream().map(r -> run(r, v)).toList());
-        m.put("alerts", (acc == null ? alerts.current() : alerts.current().stream()
-                .filter(x -> x.accountId() == null || x.accountId() == acc.id()).toList()).stream().map(x -> {
+        m.put("runs", runs.recent(acc == null ? null : acc.id(), acc == null ? limit * 3 : limit).stream()
+                .filter(r -> r.accountId() == null || s.visible(r.accountId())).limit(limit).map(r -> run(r, v)).toList());
+        m.put("alerts", alerts.current().stream()
+                .filter(x -> x.accountId() == null || (acc == null ? s.visible(x.accountId()) : x.accountId() == acc.id()))
+                .map(x -> {
                     Map<String, Object> al = new LinkedHashMap<>();
                     al.put("severity", x.severity());
                     al.put("kind", x.kind());
@@ -570,11 +598,17 @@ public class PageLensTools {
     private static final List<String> SYNC_JOBS = List.of("FULL", "STORIES", "INSIGHTS", "COMMENTS");
 
     private Object syncNow(ToolArgs a) {
-        Account acc = analysis.resolveAccount(a.str("account"));
+        Account acc = account(a);
         String requested = a.str("job");
         String job = requested == null ? "FULL" : requested.toUpperCase(java.util.Locale.ROOT);
         if (!SYNC_JOBS.contains(job)) {
             throw new IllegalArgumentException("job must be one of " + SYNC_JOBS);
+        }
+        int cap = settings().syncNowPerDay();
+        if (control.syncsStartedToday() >= cap) {
+            throw new McpDenied("limit", "The owner allows Claude " + cap + " sync" + (cap == 1 ? "" : "s")
+                    + " a day and today's are used. Work with the data already synced (get_sync_status shows how fresh "
+                    + "it is), or ask the user to run a sync from the PageLens dashboard.");
         }
         long runId;
         try {
@@ -589,7 +623,7 @@ public class PageLensTools {
     }
 
     private Object stopSync(ToolArgs a) {
-        Account acc = analysis.resolveAccount(a.str("account"));
+        Account acc = account(a);
         Optional<Long> runId = sync.requestStop(acc.id(), SyncService.Trigger.MCP);
         audit.record(Actor.MCP, "sync.stop", "@" + acc.username(), runId.map(id -> "run " + id).orElse(null), false,
                 runId.isPresent() ? "ok" : "not_running");
@@ -635,12 +669,28 @@ public class PageLensTools {
         return new SyncToolSpecification(tool, (exchange, req) -> call(name, req.arguments(), handler));
     }
 
-    /** Runs a tool with a correlation id; turns bad input into a tool error Claude can read and correct. */
+    /**
+     * Runs a tool with a correlation id, after the owner's checks (dashboard MCP page: paused, tool switched off),
+     * and logs the call to mcp_call. Bad input becomes a tool error Claude can read and correct.
+     */
     CallToolResult call(String name, Map<String, Object> arguments, Function<ToolArgs, Object> handler) {
         inFlight.incrementAndGet();
         try (var ignored = CorrelationId.open("mcp")) {
             long started = System.nanoTime();
+            String outcome = "ok";
+            String detail = null;
+            Integer chars = null;
             try {
+                McpControl.McpSettings s = control.current();
+                callSettings.set(s);
+                if (s.paused()) {
+                    throw new McpDenied("paused", "The owner has paused all PageLens tools in the PageLens dashboard "
+                            + "(MCP page). Tell the user; don't retry.");
+                }
+                if (s.disabledTools().contains(name)) {
+                    throw new McpDenied("disabled", "The owner has turned off " + name + " in the PageLens dashboard "
+                            + "(MCP page). Tell the user; don't retry.");
+                }
                 Object result = handler.apply(new ToolArgs(arguments));
                 if (result instanceof CallToolResult direct) {
                     log.info("MCP tool {} ok in {} ms ({} content blocks)", name, (System.nanoTime() - started) / 1_000_000,
@@ -648,20 +698,133 @@ public class PageLensTools {
                     return direct;
                 }
                 String text = views().toJson(result);
+                chars = text.length();
                 log.info("MCP tool {} ok in {} ms ({} chars)", name, (System.nanoTime() - started) / 1_000_000, text.length());
                 return CallToolResult.builder().addTextContent(text).isError(false).build();
+            } catch (McpDenied e) {
+                outcome = e.outcome();
+                detail = e.getMessage();
+                log.info("MCP tool {} refused ({})", name, outcome);
+                return CallToolResult.builder().addTextContent(e.getMessage()).isError(true).build();
             } catch (IllegalArgumentException e) {
+                outcome = "invalid";
+                detail = SecretMasker.mask(String.valueOf(e.getMessage()));
                 log.info("MCP tool {} rejected input: {}", name, e.getMessage());
                 return CallToolResult.builder().addTextContent("Invalid input: " + e.getMessage()).isError(true).build();
             } catch (RuntimeException e) {
+                outcome = "error";
+                detail = SecretMasker.mask(String.valueOf(e.getMessage()));
                 log.error("MCP tool {} failed", name, e);
                 return CallToolResult.builder()
-                        .addTextContent("PageLens error: " + SecretMasker.mask(String.valueOf(e.getMessage()))
+                        .addTextContent("PageLens error: " + detail
                                 + " (details in the PageLens logs, correlation id " + CorrelationId.current() + ")")
                         .isError(true).build();
+            } finally {
+                callSettings.remove();
+                logCall(name, arguments, outcome, detail, (int) ((System.nanoTime() - started) / 1_000_000), chars);
             }
         } finally {
             inFlight.decrementAndGet();
+        }
+    }
+
+    /** Arguments safe to keep in the activity log: ids, names and options, never message, caption or URLs. */
+    private static final java.util.Set<String> LOGGED_ARGS = java.util.Set.of("account", "post_id", "comment_id",
+            "job_id", "job", "metric", "period", "from", "to", "type", "sort_by", "order", "limit", "count", "mode",
+            "dimension", "include", "item", "max_images", "kind", "hidden", "dry_run");
+
+    static String summarizeArgs(Map<String, Object> arguments) {
+        if (arguments == null || arguments.isEmpty()) {
+            return null;
+        }
+        StringBuilder sb = new StringBuilder();
+        new java.util.TreeMap<>(arguments).forEach((k, val) -> {
+            if (LOGGED_ARGS.contains(k) && val != null) {
+                String v = String.valueOf(val);
+                sb.append(sb.isEmpty() ? "" : " ").append(k).append('=').append(v.length() > 40 ? v.substring(0, 40) + "…" : v);
+            }
+        });
+        return sb.isEmpty() ? null : sb.toString();
+    }
+
+    private void logCall(String name, Map<String, Object> arguments, String outcome, String detail, int ms, Integer chars) {
+        try {
+            callLog.record(name, outcome, detail, summarizeArgs(arguments), ms, chars);
+        } catch (RuntimeException e) {
+            log.warn("Could not record MCP call {} in mcp_call: {}", name, e.getMessage());
+        }
+    }
+
+    /** Called once when the server starts: tells the dashboard which tools the config allows; trims old calls. */
+    void onServerStart(boolean writeToolsEnabled) {
+        try {
+            control.recordRuntime(props.syncToolEnabled(), writeToolsEnabled, PageLensMcpServer.version());
+            callLog.deleteOlderThan(java.time.Instant.now().minus(java.time.Duration.ofDays(90)));
+        } catch (RuntimeException e) {
+            log.warn("Could not record the MCP server start: {}", e.getMessage());
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------ owner's limits
+
+    /** The owner's settings for this call (outside a call, e.g. the accounts resource, read fresh). */
+    McpControl.McpSettings settings() {
+        McpControl.McpSettings s = callSettings.get();
+        return s != null ? s : control.current();
+    }
+
+    List<Account> visibleAccounts() {
+        McpControl.McpSettings s = settings();
+        return accounts.findAll().stream().filter(x -> s.visible(x.id())).toList();
+    }
+
+    /** The account named in {@code account}, among those the owner lets Claude see. */
+    Account account(ToolArgs a) {
+        McpControl.McpSettings s = settings();
+        try {
+            return analysis.resolveAccount(a.str("account"), x -> s.visible(x.id()));
+        } catch (IllegalArgumentException e) {
+            if (a.str("account") != null && s.hiddenAccounts().stream().anyMatch(id -> matches(id, a.str("account")))) {
+                throw new McpDenied("hidden_account", e.getMessage()); // same answer as for an unknown account
+            }
+            throw e;
+        }
+    }
+
+    private boolean matches(long accountId, String key) {
+        String k = key.trim();
+        String name = k.startsWith("@") ? k.substring(1) : k;
+        return accounts.findById(accountId)
+                .map(x -> String.valueOf(x.id()).equals(k) || x.username().equalsIgnoreCase(name)).orElse(false);
+    }
+
+    /** A post of a visible account; a hidden account's post looks like a missing one. */
+    Post post(long id) {
+        Post p = media.findPost(id).orElseThrow(() -> new IllegalArgumentException("No post with id " + id));
+        requireVisible(p.accountId(), "No post with id " + id);
+        return p;
+    }
+
+    /** Refuses (as {@code notFound}) when the account is hidden from Claude. */
+    void requireVisible(long accountId, String notFound) {
+        if (!settings().visible(accountId)) {
+            throw new McpDenied("hidden_account", notFound);
+        }
+    }
+
+    /** For the comment write tools: the comment must belong to a visible account. */
+    void requireVisibleComment(long commentId) {
+        comments.findTarget(commentId).ifPresent(t -> requireVisible(t.accountId(), "No comment with id " + commentId));
+    }
+
+    private int capPosts(int requested) {
+        return Math.min(requested, settings().maxPostsPerAnswer());
+    }
+
+    private void noteCap(Map<String, Object> out, int requested, int used) {
+        if (used < requested) {
+            out.put("postsCappedAt", used);
+            out.put("capNote", "The owner limits answers to " + used + " posts; narrow the period or filters to see others.");
         }
     }
 

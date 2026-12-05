@@ -73,6 +73,7 @@ Spring Boot 4.1 (Jackson 3 = `tools.jackson.*`, modular starters such as `spring
 - `app-web`: REST API (`com.pagelens.web.api`, under `/api`), Spring Security, the OAuth callback (`/auth/callback`), `SpaController` serving `static/index.html` for client routes, and `@EnableScheduling`. **Only app-web runs scheduled syncs.**
 - `app-mcp`: stdio MCP server named `pagelens` (official MCP Java SDK 2.1.0, Jackson 3 binding).
   - `PageLensTools` defines all tools: JSON-Schema inputs via `ToolArgs.Schema`, compact output via `McpViews` (no nulls, owner-zone times). A handler may return a `CallToolResult` directly: `get_post_media` does, to send `ImageContent`.
+  - Owner control (dashboard MCP page): `PageLensTools.call` checks core's `mcp/McpControl` (`app_setting` `mcp.*`, read on every call) before each tool: pause, per-tool switches, hidden accounts (resolve accounts and posts through `account(a)`, `post(id)`, `requireVisible`, never `analysis.resolveAccount` directly), the daily `sync_now` cap and the posts-per-answer cap. Refusals throw `McpDenied`. Every call is logged to `mcp_call` with safe arguments only (`LOGGED_ARGS`). A new tool must also go into core's `McpToolCatalog`; `PageLensMcpControlTest` fails otherwise.
   - `PageLensResources` holds the glossary resource (`src/main/resources/mcp/metric-glossary.md`) and prompts.
   - `PageLensMcpServer` builds the server on any streams; tests use pipes.
   - `StdioRunner` serves the real fd 0/1 and blocks until the client disconnects.

@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### MCP control page (owner request, 2026-12-05)
+
+- **New dashboard page MCP** (menu, after Meta API): what Claude can do through the MCP server, the owner's control over it, and what Claude did. Changes apply to Claude's next tool call, without restarting Claude Desktop.
+  - **Tools by group:** database reads (14 plus `get_publish_status`), Instagram reads (`sync_now`, `stop_sync`), Instagram writes (3). Each has an on/off switch, an access badge, and its calls, refusals or failures and last use over 30 days. Group **All on / All off** buttons and a **Pause all tools** switch.
+  - **The config stays the upper limit:** sync and write tools still need their `.env` switches; the page can only turn tools off. The MCP server reports at startup which tools its config allows (`mcp.runtime.*` in `app_setting`), and the page shows the others as locked.
+  - **Accounts Claude can see:** a hidden account is left out of `list_accounts` and the accounts resource; its posts, comments, publish jobs, sync runs and alerts look like they don't exist.
+  - **Limits:** syncs Claude may start per day (default 5, counted from `sync_run` rows triggered by MCP, owner's time zone) and max. posts per answer (default 100; `list_posts`, top/bottom posts, per-post follower growth). Claude is told when an answer was cut (`postsCappedAt`).
+  - **Activity log:** every tool call (reads too) goes to the new table `mcp_call` (`V10__mcp_call.sql`): tool, outcome (`ok`, `invalid`, `error`, `disabled`, `paused`, `hidden_account`, `limit`), detail, a summary of safe arguments only (ids and options, never reply text, captions or URLs), time taken and answer size. Kept 90 days (trimmed when the MCP server starts). Filter by tool and outcome; load older.
+- How it works: settings live in `app_setting` (`mcp.*`, `core/mcp/McpControl`), read fresh by the MCP server on every call. A refused call is a tool error Claude can read. API: `GET /api/mcp`, `PUT /api/mcp/settings` (audited `mcp.settings`), `GET /api/mcp/activity`. `McpToolCatalog` (core) lists the tools for the page; an app-mcp test checks it matches what the server registers.
+
 ### Full-width pages (owner request, 2026-12-04)
 
 - The dashboard pages and the header now use the whole window width; the 1280 px cap (which left wide blank margins on large screens) is gone. Side padding stays.

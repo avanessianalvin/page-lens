@@ -28,7 +28,7 @@ class FlywayMigrationTest {
 
         assertThat(tables).contains("flyway_schema_history",
                 "ig_account", "ig_token", "media", "media_insight_snapshot", "comment",
-                "account_daily_metric", "audience_snapshot", "sync_run", "api_call_log", "audit_log");
+                "account_daily_metric", "audience_snapshot", "sync_run", "api_call_log", "audit_log", "mcp_call");
 
         // Nothing from PageLens may leak into the shared database's public schema.
         assertThat(jdbc.queryForObject(

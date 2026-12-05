@@ -20,6 +20,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/mcp/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sources/windsor/accounts": {
         parameters: {
             query?: never;
@@ -596,6 +612,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/mcp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["overview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mcp/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["activity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/logs/audit": {
         parameters: {
             query?: never;
@@ -779,7 +827,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["overview"];
+        get: operations["overview_1"];
         put?: never;
         post?: never;
         delete?: never;
@@ -947,6 +995,24 @@ export interface components {
             maxFrames?: number;
             /** Format: int32 */
             fallbackFrames?: number;
+        };
+        McpSettingsRequest: {
+            paused?: boolean;
+            disabledTools?: string[];
+            hiddenAccounts?: number[];
+            /** Format: int32 */
+            syncNowPerDay?: number;
+            /** Format: int32 */
+            maxPostsPerAnswer?: number;
+        };
+        McpSettings: {
+            paused?: boolean;
+            disabledTools?: string[];
+            hiddenAccounts?: number[];
+            /** Format: int32 */
+            syncNowPerDay?: number;
+            /** Format: int32 */
+            maxPostsPerAnswer?: number;
         };
         Found: {
             /** Format: int64 */
@@ -1413,6 +1479,56 @@ export interface components {
             ffmpegPath?: string;
             enabled?: boolean;
         };
+        McpOverview: {
+            settings?: components["schemas"]["McpSettings"];
+            defaults?: components["schemas"]["McpSettings"];
+            runtime?: components["schemas"]["McpRuntime"];
+            /** Format: int32 */
+            syncsStartedToday?: number;
+            /** Format: date-time */
+            lastCallAt?: string;
+            tools?: components["schemas"]["McpToolRow"][];
+        };
+        McpRuntime: {
+            syncToolEnabled?: boolean;
+            writeToolsEnabled?: boolean;
+            /** Format: date-time */
+            startedAt?: string;
+            version?: string;
+        };
+        McpToolRow: {
+            name?: string;
+            title?: string;
+            /** @enum {string} */
+            group?: "DB_READ" | "INSTAGRAM_READ" | "INSTAGRAM_WRITE";
+            /** @enum {string} */
+            access?: "DB_READ" | "INSTAGRAM_READ" | "INSTAGRAM_WRITE";
+            summary?: string;
+            enabled?: boolean;
+            locked?: boolean;
+            lockReason?: string;
+            /** Format: int64 */
+            calls30d?: number;
+            /** Format: int64 */
+            errors30d?: number;
+            /** Format: date-time */
+            lastCalledAt?: string;
+        };
+        McpCall: {
+            /** Format: int64 */
+            id?: number;
+            tool?: string;
+            outcome?: string;
+            detail?: string;
+            args?: string;
+            /** Format: int32 */
+            durationMs?: number;
+            /** Format: int32 */
+            resultChars?: number;
+            correlationId?: string;
+            /** Format: date-time */
+            createdAt?: string;
+        };
         AuditEntry: {
             /** Format: int64 */
             id?: number;
@@ -1737,6 +1853,30 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["Values"];
+                };
+            };
+        };
+    };
+    update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["McpSettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["McpSettings"];
                 };
             };
         };
@@ -2690,6 +2830,51 @@ export interface operations {
             };
         };
     };
+    overview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["McpOverview"];
+                };
+            };
+        };
+    };
+    activity: {
+        parameters: {
+            query?: {
+                tool?: string;
+                outcome?: string;
+                before?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["McpCall"][];
+                };
+            };
+        };
+    };
     audit: {
         parameters: {
             query?: {
@@ -2980,7 +3165,7 @@ export interface operations {
             };
         };
     };
-    overview: {
+    overview_1: {
         parameters: {
             query?: never;
             header?: never;

@@ -17,6 +17,7 @@ const router = createRouter({
     { path: '/logs', name: 'logs', component: () => import('@/views/LogsView.vue') },
     { path: '/settings', name: 'settings', component: () => import('@/views/SettingsView.vue') },
     { path: '/meta-api', name: 'meta-api', component: () => import('@/views/MetaApiView.vue') },
+    { path: '/mcp', name: 'mcp', component: () => import('@/views/McpView.vue') },
     { path: '/:pathMatch(.*)*', redirect: '/overview' },
   ],
 })

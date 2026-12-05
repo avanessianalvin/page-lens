@@ -32,6 +32,8 @@ public class PageLensMcpServer {
             Instagram. Start with list_accounts, then get_account_overview. Read pagelens://glossary/metrics before
             interpreting numbers: a missing value means Instagram did not return it, never zero. Check
             get_sync_status to see how fresh the data is. Mention smallSample flags when relying on those numbers.
+            The owner controls these tools from the PageLens dashboard: if a tool answers that it is turned off, paused
+            or over a daily limit, tell the user and don't retry it.
             """;
 
     private final PageLensTools tools;
@@ -58,6 +60,7 @@ public class PageLensMcpServer {
     }
 
     public Running start(InputStream in, OutputStream out) {
+        tools.onServerStart(writeTools.enabled());
         CountDownLatch closed = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         var transport = new StdioServerTransportProvider(new JacksonMcpJsonMapper(JsonMapper.builder().build()),

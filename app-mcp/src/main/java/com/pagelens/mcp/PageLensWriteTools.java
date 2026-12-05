@@ -81,8 +81,11 @@ public class PageLensWriteTools {
                         .prop("message", "string", "The reply text (max 2200 characters).")
                         .prop("dry_run", "boolean", "Default true: validate only.")
                         .required("comment_id").required("message"),
-                a -> result(comments.reply(a.requiredLong("comment_id"), a.str("message"), a.bool("dry_run", true),
-                        Actor.MCP))));
+                a -> {
+                    tools.requireVisibleComment(a.requiredLong("comment_id"));
+                    return result(comments.reply(a.requiredLong("comment_id"), a.str("message"),
+                            a.bool("dry_run", true), Actor.MCP));
+                }));
 
         out.add(tool("hide_comment", "Hide or unhide a comment", IDEMPOTENT_WRITE,
                 "Hides (hidden=true) or unhides (hidden=false) a comment on one of the owner's posts. Hidden "
@@ -91,8 +94,11 @@ public class PageLensWriteTools {
                         .prop("hidden", "boolean", "true to hide (default), false to unhide.")
                         .prop("dry_run", "boolean", "Default true: validate only.")
                         .required("comment_id"),
-                a -> result(comments.setHidden(a.requiredLong("comment_id"), a.bool("hidden", true),
-                        a.bool("dry_run", true), Actor.MCP))));
+                a -> {
+                    tools.requireVisibleComment(a.requiredLong("comment_id"));
+                    return result(comments.setHidden(a.requiredLong("comment_id"), a.bool("hidden", true),
+                            a.bool("dry_run", true), Actor.MCP));
+                }));
 
         out.add(tool("publish_post", "Publish a post", WRITE,
                 "Publishes a photo (IMAGE), Reel (REEL), story (STORY) or carousel (CAROUSEL, 2-20 items) to the "
@@ -126,13 +132,17 @@ public class PageLensWriteTools {
                 "Status of a publish job from publish_post: QUEUED, CREATING, PROCESSING, PUBLISHING, PUBLISHED "
                         + "(with permalink) or FAILED (with the reason).",
                 new ToolArgs.Schema().prop("job_id", "integer", "jobId returned by publish_post.").required("job_id"),
-                a -> job(publisher.job(a.requiredLong("job_id"))
-                        .orElseThrow(() -> new IllegalArgumentException("No publish job " + a.str("job_id"))))));
+                a -> {
+                    PublishJob j = publisher.job(a.requiredLong("job_id"))
+                            .orElseThrow(() -> new IllegalArgumentException("No publish job " + a.str("job_id")));
+                    tools.requireVisible(j.accountId(), "No publish job " + j.id());
+                    return job(j);
+                }));
         return out;
     }
 
     private Object publish(ToolArgs a) {
-        Account acc = analysis.resolveAccount(a.str("account"));
+        Account acc = tools.account(a);
         Kind kind;
         try {
             kind = Kind.valueOf(a.str("kind").toUpperCase(Locale.ROOT));
