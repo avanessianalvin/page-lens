@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Package for other machines (owner request, 2026-12-05)
+
+- `scripts/make-dist.cmd` / `make-dist.ps1` pack the run-time files (launchers, both jars, schema script, `.env.example`, SETUP/RUNBOOK) into `dist/PageLens-<date>.zip`. The file list is explicit, so `.env` and local data are never included. It warns when sources are newer than the jars. `dist/` is git-ignored.
+
 ### MCP control page (owner request, 2026-12-05)
 
 - **New dashboard page MCP** (menu, after Meta API): what Claude can do through the MCP server, the owner's control over it, and what Claude did. Changes apply to Claude's next tool call, without restarting Claude Desktop.

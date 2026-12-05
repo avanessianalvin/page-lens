@@ -19,6 +19,8 @@ logs/
 # Frontend (Vite builds straight into app-web's static resources)
 node_modules/
 frontend/dist/
+# Packaged zips for other machines (scripts/make-dist)
+dist/
 app-web/src/main/resources/static/
 
 # IDE / OS

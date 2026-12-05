@@ -36,6 +36,8 @@ npm run gen:api    # regenerate src/api/schema.d.ts from app-web/target/openapi.
 
 The dashboard listens on `http://127.0.0.1:8015` only. Only app-web runs scheduled syncs. A sync left `RUNNING` by a crashed process is marked `FAILED` after 2 hours.
 
+**Running on another machine:** jars and `.env` are not in git. After a build, run `scripts/make-dist.cmd` (double-click). It writes `dist/PageLens-<date>.zip` holding only `PageLens.bat`, `.env.example`, the launch scripts, `scripts/db/create-schema.sql`, both jars, SETUP.md and RUNBOOK.md, and warns if source changed after the jars were built. It never packs `.env`. On the target machine you need Java 21+ and PostgreSQL (new schema via `create-schema.sql`, or a restored backup). Copy `.env` privately and fix its paths. Use the same `PAGELENS_ENCRYPTION_KEY` if the data is yours, or the stored tokens can't be decrypted. Run only one app-web per database.
+
 - Health: `curl http://127.0.0.1:8015/actuator/health`
 - API docs (logged in): `http://127.0.0.1:8015/swagger-ui.html`
 
